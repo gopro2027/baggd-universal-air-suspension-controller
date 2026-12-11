@@ -393,7 +393,9 @@ void linkSetup(Link *link)
 {
     mLink = link;
     session = new ManifoldSession([](const uint8_t *d, size_t n) { mLink->write(d, n); });
-#ifndef FLAVOR_DOWN
+#ifdef FLAVOR_DOWN
+    session->setTxIdle([] { return mLink->txIdle(); });
+#else
     wizard = new mlink::CalibrationWizard(*session);
 #endif
     arbiter = new mlink::ManualArbiter(*session);

@@ -636,6 +636,8 @@ public:
         schedule(Op::Kick);
     }
 
+    bool txIdle() const override { return !txBuf || xStreamBufferIsEmpty(txBuf) == pdTRUE; }
+
     size_t read(uint8_t *out, size_t max) override { return xStreamBufferReceive(rxBuf, out, max, 0); }
 
     void disconnect(uint32_t backoffMs) override

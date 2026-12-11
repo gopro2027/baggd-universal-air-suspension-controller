@@ -16,6 +16,8 @@ public:
     virtual bool connected() const = 0;
     /** Write one chunk (<= 20 bytes) to the data characteristic. */
     virtual void write(const uint8_t *data, size_t len) = 0;
+    /** True when nothing written is still waiting to go out (one write may be in flight). */
+    virtual bool txIdle() const { return true; }
     /** Drain received bytes. Returns the number copied. */
     virtual size_t read(uint8_t *out, size_t max) = 0;
     /** Drop the connection; the link reconnects after a short backoff. */

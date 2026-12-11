@@ -105,7 +105,7 @@ void Session::tick(uint32_t nowMs)
         send(buildReadPin());
     }
 
-    if (state_.springs && nowMs - lastJog_ >= JOG_REPEAT_MS)
+    if (state_.springs && nowMs - lastJog_ >= JOG_REPEAT_MS && (!txIdle_ || txIdle_()))
         sendJogs();
 
     if (save_.active && (int32_t)(nowMs - save_.deadline) >= 0)

@@ -45,6 +45,8 @@ export class DownClient implements SuspensionClient {
   private readonly listeners = new Set<(s: ManifoldState) => void>();
   private readonly logListeners = new Set<(f: LoggedFrame) => void>();
   private writeChain: Promise<void> = Promise.resolve();
+  /** Writes queued behind the one in flight. */
+  private waiting = 0;
   private unsubscribe: (() => void) | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private seenRevision = -1;
@@ -57,6 +59,7 @@ export class DownClient implements SuspensionClient {
       (frame) => this.write(frame),
       (frame) => this.logFrame('rx', frame),
     );
+    this.session.txIdle = () => this.waiting === 0;
   }
 
   // ------------------------------------------------------------------ lifecycle
@@ -236,7 +239,11 @@ export class DownClient implements SuspensionClient {
   /** One whole frame per write, never overlapping (GATT allows one operation at a time). */
   private write(frame: Uint8Array) {
     this.logFrame('tx', frame);
-    const run = () => this.transport.write(frame);
+    this.waiting++;
+    const run = () => {
+      this.waiting--;
+      return this.transport.write(frame);
+    };
     const p = this.writeChain.then(run, run);
     this.writeChain = p.catch((e) => this.opts.log(`write failed: ${e}`));
   }

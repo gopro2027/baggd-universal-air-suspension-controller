@@ -7,7 +7,7 @@
 //   session.end()                    when the link drops
 //
 // The module needs no login and no keep-alive: it streams telemetry by itself. Jogs are resent
-// every 200 ms while held and nothing is sent on release. On connect the session only reads
+// every 100 ms while held and nothing is sent on release. On connect the session only reads
 // (PIN state, settings, the five gears); it never writes persistent state unless asked to.
 //
 // The live state is published as an mlink::State so the existing UI shows it unchanged: pressures
@@ -24,7 +24,8 @@
 namespace down
 {
 
-constexpr uint32_t JOG_REPEAT_MS = 200;
+/** The module keeps a valve open only briefly per jog, so a held move stutters at 200 ms. */
+constexpr uint32_t JOG_REPEAT_MS = 100;
 constexpr uint32_t PRESET_COOLDOWN_MS = 3000;
 constexpr uint32_t REREAD_DELAY_MS = 500;
 constexpr uint32_t RX_TIMEOUT_MS = mlink::RX_TIMEOUT_MS;
@@ -46,9 +47,13 @@ class Session : public mlink::ManualTarget
 public:
     using Writer = std::function<void(const uint8_t *frame, size_t len)>;
     using Done = std::function<void(bool ok)>;
+    using TxIdle = std::function<bool()>;
 
     /** The writer gets exactly one whole frame per call. */
     explicit Session(Writer writer);
+    /** False while earlier frames still wait to go out. Jog repeats wait for it, so a slow link
+     *  never piles up jogs that would keep the car moving after release. */
+    void setTxIdle(TxIdle txIdle) { txIdle_ = std::move(txIdle); }
 
     // ---- lifecycle
     void begin(uint32_t nowMs);
@@ -101,6 +106,7 @@ private:
     void changed() { revision_++; }
 
     Writer writer_;
+    TxIdle txIdle_;
     FrameParser parser_;
     mlink::State state_;
     Extra extra_;

@@ -19,7 +19,7 @@ Company or any DOWN/Airtekk vendor.
 | `src/protocol.ts` | 3P: UUIDs, framing, checksum, streaming `FrameParser`, message builders and decoders |
 | `src/client.ts` | 3P `ManifoldClient`: authorisation, the 250 ms keep-alive/control loop, request/response with retries, live state |
 | `src/down/protocol.ts` | DOWN: frames, builders, decoders, settings record, `FrameParser` (exported as `down`) |
-| `src/down/session.ts` | DOWN `DownSession`: start-up reads, 200 ms jog repeat, presets with cooldown, saves with read-back. Time is passed in, so it is testable |
+| `src/down/session.ts` | DOWN `DownSession`: start-up reads, 100 ms jog repeat, presets with cooldown, saves with read-back. Time is passed in, so it is testable |
 | `src/down/client.ts` | `DownClient`: a `DownSession` on real timers behind the `SuspensionClient` interface |
 | `src/transports/webBluetooth.ts` | Transport for Chrome/Edge (desktop and Android); one chooser lists both brands |
 | `src/transports/bleManager.ts` | Transport for React Native via `react-native-ble-manager` (scan + connect) |
@@ -83,7 +83,7 @@ const transport = await connectBleManager(BleManager, device.id, device.brand, (
 - **3P:** keep one stable `clientId` per install, e.g. a random 8-char hex string kept in storage.
   The manifold may remember which IDs it has authorised.
 - **Manual control is "hold to run".** The 3P client repeats the manual frame every 500 ms
-  (alternating with status frames); the DOWN client repeats jogs every 200 ms and sends nothing on
+  (alternating with status frames); the DOWN client repeats jogs every 100 ms and sends nothing on
   release. Always call `stopManual()` on button release *and* on unmount or disconnect.
 - **DOWN** has no login and no keep-alive. On connect the client only reads (PIN state, settings,
   the five gears); it never writes persistent state unless asked to. Preset recall has a 3 s cooldown.

@@ -296,7 +296,7 @@ What the DOWN build does:
 | Link | one MLDP characteristic | notify `FFF1`, write `FFF2` (with response, one frame per write) |
 | Authorisation | client ID, pairing mode | none |
 | Live data | pressures, heights, tank, faults, accelerometer | pressure per corner and tank (whole psi) |
-| Manual control | corner bits, sent every 250 ms | one command per corner or axle, repeated every 200 ms while held |
+| Manual control | corner bits, sent every 250 ms | one command per corner or axle, repeated every 100 ms while held |
 | Presets | 5 height + 5 pressure | 5 pressure presets, read from the module; apply has a 3 s cooldown |
 | Calibration | wizard | none (saving a preset stores the current pressures) |
 | Extra | settings records, compressor | lie down now, ignition-on preset, presets enabled, drop on ignition off, PIN |

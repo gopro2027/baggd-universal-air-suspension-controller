@@ -211,13 +211,28 @@ test('a silent module is poked once after 2 s', () => {
   assert.equal(h.countFrame(buildReadPin()), before + 1);
 });
 
-test('jog repeats every 200 ms and stops on release', () => {
+test('jog repeats wait while earlier frames are still queued', () => {
+  const h = connected();
+  let idle = false;
+  h.session.txIdle = () => idle;
+  const start = h.written.length;
+  assert.equal(h.session.manual(1 << LF, Direction.UP), true);
+  h.run(500);
+  // the first jog goes out at once; repeats wait while the link is still busy
+  assert.equal(h.countFrame(buildJog(Target.LF, true), start), 1);
+  idle = true;
+  h.run(10);
+  assert.equal(h.countFrame(buildJog(Target.LF, true), start), 2);
+  h.session.releaseAll();
+});
+
+test('jog repeats every 100 ms and stops on release', () => {
   const h = connected();
   const start = h.written.length;
   assert.equal(h.session.manual(1 << LF, Direction.UP), true);
   h.run(1000);
   const jogs = h.countFrame(buildJog(Target.LF, true), start);
-  assert.ok(jogs >= 5 && jogs <= 6, `jogs ${jogs}`);
+  assert.ok(jogs >= 10 && jogs <= 11, `jogs ${jogs}`);
   assert.ok(h.sim.pressure(0) > 65);
 
   h.session.manualRelease(1 << LF);

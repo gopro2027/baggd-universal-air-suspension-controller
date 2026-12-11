@@ -7,7 +7,7 @@
 //   session.end()                 when the link drops
 //
 // The module needs no login and no keep-alive: it streams telemetry by itself. Jogs are resent
-// every 200 ms while held and nothing is sent on release. On connect the session only reads
+// every 100 ms while held and nothing is sent on release. On connect the session only reads
 // (PIN state, settings, the five gears); it never writes persistent state unless asked to.
 
 import { Direction } from '../protocol.ts';
@@ -38,7 +38,8 @@ import {
 } from './protocol.ts';
 import type { Settings, SettingsBytes } from './protocol.ts';
 
-export const JOG_REPEAT_MS = 200;
+/** The module keeps a valve open only briefly per jog, so a held move stutters at 200 ms. */
+export const JOG_REPEAT_MS = 100;
 export const PRESET_COOLDOWN_MS = 3000;
 export const REREAD_DELAY_MS = 500;
 export const RX_TIMEOUT_MS = 4000;
@@ -114,6 +115,11 @@ export class DownSession {
   state: DownSessionState = initialState();
   /** Bumped on every state change. */
   revision = 0;
+  /**
+   * False while earlier frames still wait to go out. Jog repeats wait for it, so a slow link
+   * never piles up jogs that would keep the car moving after release.
+   */
+  txIdle: () => boolean = () => true;
 
   private readonly writer: (frame: Uint8Array) => void;
   private readonly onRx?: (frame: Uint8Array) => void;
@@ -193,7 +199,7 @@ export class DownSession {
       this.send(buildReadPin());
     }
 
-    if (this.state.springs && now - this.lastJog >= JOG_REPEAT_MS) this.sendJogs();
+    if (this.state.springs && now - this.lastJog >= JOG_REPEAT_MS && this.txIdle()) this.sendJogs();
 
     if (this.save && now >= this.save.deadline) {
       const done = this.save.done;

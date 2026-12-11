@@ -338,7 +338,7 @@ static void test_jog_repeat_and_release()
     TEST_ASSERT_TRUE(h.session.manual(1 << mlink::LF, dir::UP));
     h.run(1000);
     size_t jogs = h.countFrame(buildJog(Target::LF, true), start);
-    TEST_ASSERT_TRUE(jogs >= 5 && jogs <= 6); // immediately, then every 200 ms
+    TEST_ASSERT_TRUE(jogs >= 10 && jogs <= 11); // immediately, then every 100 ms
     TEST_ASSERT_TRUE(h.sim.pressure(0) > 65);
 
     h.session.manualRelease(1 << mlink::LF);
@@ -346,6 +346,24 @@ static void test_jog_repeat_and_release()
     h.run(1000);
     TEST_ASSERT_EQUAL_UINT32(0, h.countFrame(buildJog(Target::LF, true), after));
     TEST_ASSERT_EQUAL_UINT8(0, h.session.state().springs);
+}
+
+static void test_jog_repeat_waits_for_tx()
+{
+    Harness h;
+    h.session.begin(h.now);
+    h.run(2500);
+    bool idle = false;
+    h.session.setTxIdle([&idle] { return idle; });
+    size_t start = h.written.size();
+    TEST_ASSERT_TRUE(h.session.manual(1 << mlink::LF, dir::UP));
+    h.run(500);
+    // the first jog goes out at once; repeats wait while the link is still busy
+    TEST_ASSERT_EQUAL_UINT32(1, h.countFrame(buildJog(Target::LF, true), start));
+    idle = true;
+    h.run(10);
+    TEST_ASSERT_EQUAL_UINT32(2, h.countFrame(buildJog(Target::LF, true), start));
+    h.session.releaseAll();
 }
 
 static void test_jog_pairs_and_all()
@@ -516,6 +534,7 @@ int main(int, char **)
     RUN_TEST(test_connect_reads_only_and_runs);
     RUN_TEST(test_wake_when_silent_at_start);
     RUN_TEST(test_jog_repeat_and_release);
+    RUN_TEST(test_jog_repeat_waits_for_tx);
     RUN_TEST(test_jog_pairs_and_all);
     RUN_TEST(test_arbiter_drives_down_session);
     RUN_TEST(test_preset_apply_cooldown_and_unknown);
