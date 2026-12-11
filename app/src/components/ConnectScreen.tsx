@@ -91,8 +91,8 @@ export function ConnectScreen({ sus }: { sus: Suspension }) {
             aria-label="Client ID"
           />
           <Muted style={s.small}>
-            8 characters sent in the CONNECT message. Keep it the same between sessions. The official Android app
-            uses the first 8 characters of the phone&apos;s Android ID.
+            8 characters that identify this phone to the manifold. Any letters or digits work; keep it the same
+            between sessions.
           </Muted>
         </View>
 
