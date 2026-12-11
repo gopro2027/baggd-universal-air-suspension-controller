@@ -1,9 +1,9 @@
-name: Deploy web controller to GitHub Pages
+name: Deploy the app's web build to GitHub Pages
 
 on:
   push:
     branches: [main]
-    paths: ['web/**', 'packages/**', '.github/workflows/pages.yml']
+    paths: ['app/**', 'packages/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 
 permissions:
@@ -23,15 +23,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
       - name: Install
-        working-directory: web
-        run: npm install
-      - name: Build static export
-        working-directory: web
-        run: npm run build
+        working-directory: app
+        run: npm ci
+      - name: Build static web export
+        working-directory: app
+        run: npx expo export --platform web
+      # app/public/CNAME (app.baggd.co) and .nojekyll are copied into dist by the export.
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: web/out
+          path: app/dist
 
   deploy:
     needs: build

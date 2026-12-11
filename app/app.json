@@ -1,0 +1,46 @@
+{
+  "expo": {
+    "name": "baggd",
+    "slug": "baggd",
+    "scheme": "baggd",
+    "version": "0.1.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0e1116",
+    "ios": {
+      "bundleIdentifier": "co.baggd.app",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "co.baggd.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0e1116",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static",
+      "favicon": "./assets/favicon.png",
+      "name": "baggd",
+      "shortName": "baggd",
+      "themeColor": "#0e1116",
+      "backgroundColor": "#0e1116"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "react-native-ble-manager",
+        {
+          "isBleRequired": false,
+          "neverForLocation": true,
+          "bluetoothAlwaysPermission": "baggd uses Bluetooth to connect to your air suspension manifold."
+        }
+      ]
+    ]
+  }
+}

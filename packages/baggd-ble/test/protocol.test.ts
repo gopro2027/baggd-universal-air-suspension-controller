@@ -13,9 +13,8 @@ import {
   encodeFrame,
 } from '../src/protocol.ts';
 import type { Frame } from '../src/protocol.ts';
-import { fromBase64, toBase64 } from '../src/transports/reactNativeBlePlx.ts';
 import { ManifoldClient } from '../src/client.ts';
-import type { ManifoldTransport } from '../src/client.ts';
+import type { LoggedFrame, ManifoldTransport } from '../src/suspension.ts';
 
 // --- Framing --------------------------------------------------------------------------------
 
@@ -95,14 +94,6 @@ test('sector reply and version decoding', () => {
   assert.equal(decodeVersion(0x01030700), '1.3.7');
 });
 
-test('base64 helpers round-trip', () => {
-  for (let n = 0; n < 50; n++) {
-    const b = new Uint8Array(rand(Math.floor(Math.random() * 21)));
-    assert.deepEqual(fromBase64(toBase64(b)), b);
-  }
-  assert.equal(toBase64(new Uint8Array([0xaa, 0x55, 0xaa, 0x56])), 'qlWqVg==');
-});
-
 // --- End-to-end against a simulated ECU -------------------------------------------------------
 
 class FakeEcu implements ManifoldTransport {
@@ -172,7 +163,11 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 test('client: connect, take control, sync, manual control, save preset', async () => {
   const ecu = new FakeEcu();
   const client = new ManifoldClient(ecu, { clientId: 'abcdef01', tickMs: 50 });
+  const log: LoggedFrame[] = [];
+  client.onLog((f) => log.push(f));
   assert.equal(await client.start(), true);
+  assert.deepEqual(log[0], { dir: 'tx', label: 'CONNECT', hex: '61 62 63 64 65 66 30 31' });
+  assert.ok(log.some((f) => f.dir === 'rx' && f.label === 'CONNECT_REPLY'));
   const connect = ecu.received.find((f) => f.pgn === PGN.CONNECT)!;
   assert.equal(String.fromCharCode(...connect.data), 'abcdef01');
 
@@ -200,7 +195,7 @@ test('client: connect, take control, sync, manual control, save preset', async (
   assert.equal(await client.savePreset(1, [500, 510, 520, 530], 'height'), true);
   assert.deepEqual(client.state.heightPresets?.[1], [500, 510, 520, 530]);
 
-  await client.recallPreset(1);
+  assert.equal(await client.recallPreset(1), true);
   const recall = ecu.received.filter((f) => f.pgn === PGN.CONTROLLER_STATUS).at(-1)!;
   assert.deepEqual(Array.from(recall.data.slice(1, 3)), [ControlMode.HEIGHT_PRESET, 1]);
 

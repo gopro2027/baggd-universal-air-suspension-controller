@@ -37,46 +37,23 @@ import {
   decodeVersion,
   presetVariableId,
 } from './protocol.ts';
-import type { Accel, AnalogStatus, EcuFaults, EcuStatus, Frame, IoStatus } from './protocol.ts';
+import type { Frame } from './protocol.ts';
+import { emptyState, toHex } from './suspension.ts';
+import type {
+  Capabilities,
+  LoggedFrame,
+  ManifoldState,
+  ManifoldTransport,
+  Quad,
+  SuspensionClient,
+} from './suspension.ts';
 
-/** Minimal BLE link the client needs. See ./transports for Web Bluetooth and react-native-ble-plx. */
-export interface ManifoldTransport {
-  /** Write one chunk (<= 20 bytes) to the MLDP data characteristic. */
-  write(chunk: Uint8Array): Promise<void>;
-  /** Subscribe to MLDP data notifications. Returns an unsubscribe function. */
-  onData(listener: (bytes: Uint8Array) => void): () => void;
-  disconnect(): Promise<void>;
-}
+export type { ManifoldState, ManifoldTransport, Quad } from './suspension.ts';
 
-export type Quad = [number, number, number, number];
+const PGN_NAMES: { [pgn: number]: string } = Object.fromEntries(Object.entries(PGN).map(([k, v]) => [v, k]));
 
-export interface ManifoldState {
-  /** True between a successful start() and stop() (including stops caused by RX timeout). */
-  connected: boolean;
-  authorized: boolean | null;
-  /** True once the ECU reports the phone (source 3) as the controlling device. */
-  haveControl: boolean;
-  status: EcuStatus | null;
-  /** 0.1 psi, LF RF LR RR */
-  pressure: Quad | null;
-  /** 0.1 % of travel (0-1000), LF RF LR RR */
-  height: Quad | null;
-  targetPressure: Quad | null;
-  targetHeight: Quad | null;
-  heightAD: Quad | null;
-  analog: AnalogStatus | null;
-  io: IoStatus | null;
-  accel: Accel | null;
-  faults: EcuFaults | null;
-  versions: { ecuApi?: string; ecu?: string; displayApi?: string; display?: string };
-  /** presets[p][corner], p = 0..4 */
-  heightPresets: Quad[] | null;
-  pressurePresets: Quad[] | null;
-  display: { rotation: number; units: number; allUp: number; allDown: number; refreshRate: number; presetMode: number } | null;
-  serial: string | null;
-  macSuffix: string | null;
-  lastFrameAt: number;
-}
+/** PGN name for a frame number, e.g. "SPRING_PRESSURE". */
+export const pgnName = (pgn: number) => PGN_NAMES[pgn] ?? String(pgn);
 
 export interface ManifoldClientOptions {
   /** 8 bytes sent in the CONNECT frame. Keep it stable so the manifold recognises this client. */
@@ -95,29 +72,21 @@ export interface ManifoldClientOptions {
 
 type Pending = { match: (f: Frame) => boolean; resolve: (f: Frame) => void };
 
-export class ManifoldClient {
-  readonly state: ManifoldState = {
-    connected: false,
-    authorized: null,
-    haveControl: false,
-    status: null,
-    pressure: null,
-    height: null,
-    targetPressure: null,
-    targetHeight: null,
-    heightAD: null,
-    analog: null,
-    io: null,
-    accel: null,
-    faults: null,
-    versions: {},
-    heightPresets: null,
-    pressurePresets: null,
-    display: null,
-    serial: null,
-    macSuffix: null,
-    lastFrameAt: 0,
+/** Client for Air Lift Performance 3P/3H compatible manifolds. */
+export class ManifoldClient implements SuspensionClient {
+  readonly brand = '3p' as const;
+  readonly capabilities: Capabilities = {
+    heightMode: true,
+    faults: true,
+    versions: true,
+    serial: true,
+    clientId: true,
+    outputs: true,
+    lieDown: false,
+    moduleSettings: false,
+    pin: false,
   };
+  readonly state: ManifoldState = emptyState();
 
   // Status byte for CONTROLLER_STATUS
   private ui = {
@@ -135,6 +104,7 @@ export class ManifoldClient {
   private readonly parser: FrameParser;
   private readonly listeners = new Set<(s: ManifoldState) => void>();
   private readonly frameListeners = new Set<(f: Frame) => void>();
+  private readonly logListeners = new Set<(f: LoggedFrame) => void>();
   private pending: Pending[] = [];
   private writeChain: Promise<void> = Promise.resolve();
   private requestChain: Promise<unknown> = Promise.resolve();
@@ -206,21 +176,28 @@ export class ManifoldClient {
     return () => this.frameListeners.delete(listener);
   }
 
+  /** Received and sent frames, labelled by PGN name. */
+  onLog(listener: (f: LoggedFrame) => void): () => void {
+    this.logListeners.add(listener);
+    return () => this.logListeners.delete(listener);
+  }
+
   // ------------------------------------------------------------------ control API
 
   /** Recall preset 0-4 (5 preset slots). Uses pressure or height presets per ECU mode. */
-  recallPreset(preset: number): Promise<void> {
+  async recallPreset(preset: number): Promise<boolean> {
     this.ui.controlMode = this.isPressureMode() ? ControlMode.PRESSURE_PRESET : ControlMode.HEIGHT_PRESET;
     this.ui.modeParam = preset;
     this.bumpSequence();
-    return this.sendStatus();
+    await this.sendStatus();
+    return true;
   }
 
   /**
    * Start inflating (Direction.UP) or deflating (Direction.DOWN) the given corners. The keep-alive
    * loop repeats the command until stopManual(), like holding a button.
    */
-  async startManual(corners: readonly number[], direction: number): Promise<void> {
+  async startManual(corners: readonly number[], direction: number): Promise<boolean> {
     for (const c of corners) this.springs[c] = 1;
     this.direction = direction;
     // Set the mode param first so the next keep-alive already carries it.
@@ -232,6 +209,7 @@ export class ManifoldClient {
       await this.sendStatus();
     }
     await this.sendManual();
+    return true;
   }
 
   /** Close valves for the given corners (all corners if omitted). */
@@ -456,6 +434,10 @@ export class ManifoldClient {
     const s = this.state;
     s.lastFrameAt = Date.now();
     for (const l of this.frameListeners) l(f);
+    if (this.logListeners.size) {
+      const entry: LoggedFrame = { dir: 'rx', label: pgnName(f.pgn), hex: toHex(f.data) };
+      for (const l of this.logListeners) l(entry);
+    }
     for (const p of this.pending) {
       if (p.match(f)) {
         this.pending = this.pending.filter((x) => x !== p);
@@ -508,6 +490,15 @@ export class ManifoldClient {
 
   /** Writes one frame as <=20-byte chunks, never interleaving chunks of different frames. */
   private send(frame: Uint8Array): Promise<void> {
+    if (this.logListeners.size) {
+      // frame = AA 55 AA 56 | 18 pgnLo pgnHi src len | data | checksum
+      const entry: LoggedFrame = {
+        dir: 'tx',
+        label: pgnName(frame[5] | (frame[6] << 8)),
+        hex: toHex(frame.subarray(9, frame.length - 1)),
+      };
+      for (const l of this.logListeners) l(entry);
+    }
     const run = async () => {
       for (let i = 0; i < frame.length; i += BLE_CHUNK_SIZE) {
         await this.transport.write(frame.subarray(i, i + BLE_CHUNK_SIZE));

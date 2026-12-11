@@ -12,7 +12,7 @@ import {
   encodeFrame,
 } from '../protocol.ts';
 import type { Frame } from '../protocol.ts';
-import type { ManifoldTransport } from '../client.ts';
+import type { ConnectedTransport } from '../suspension.ts';
 
 const le16 = (v: number) => [v & 255, (v >> 8) & 255];
 const le32 = (v: number) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255];
@@ -25,7 +25,7 @@ export interface SimulatorOptions {
   rejectConnect?: boolean;
 }
 
-export function createSimulator(options: SimulatorOptions = {}): ManifoldTransport & { name: string } {
+export function createSimulator(options: SimulatorOptions = {}): ConnectedTransport {
   const listeners = new Set<(b: Uint8Array) => void>();
   const records = new Map<string, number>();
   const key = (r: number, v: number) => `${r}/${v}`;
@@ -194,6 +194,7 @@ export function createSimulator(options: SimulatorOptions = {}): ManifoldTranspo
 
   return {
     name: 'Simulated manifold',
+    brand: '3p',
     async write(chunk) {
       if (chunk.length > 20) throw new Error('BLE writes must be <= 20 bytes');
       rx.push(chunk);
