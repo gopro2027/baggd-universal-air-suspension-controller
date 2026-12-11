@@ -1,0 +1,14 @@
+{
+  "name": "ws2p8",
+  "version": "1.0.0",
+  "description": "Waveshare ESP32-S3-Touch-LCD-2.8 drivers (ST7789, CST328/CST3530, backlight, power key, battery). From gopro2027/ArduinoAirSuspensionController Wireless_Controller/device_libs/ws2p8 (GPL-3.0).",
+  "frameworks": "arduino",
+  "platforms": "espressif32",
+  "build": {
+    "srcDir": "files",
+    "includeDir": "files"
+  },
+  "dependencies": {
+    "lvgl/lvgl": "~9.6.0"
+  }
+}

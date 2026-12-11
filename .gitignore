@@ -1,0 +1,7 @@
+node_modules/
+.next/
+out/
+.pio/
+.vscode/
+*.tsbuildinfo
+.DS_Store

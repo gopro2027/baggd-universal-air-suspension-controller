@@ -1,0 +1,16 @@
+{
+  "name": "baggd-ble",
+  "version": "0.1.0",
+  "description": "BLE client for Air Lift Performance 3P/3H compatible manifolds (unofficial)",
+  "type": "module",
+  "main": "src/index.ts",
+  "scripts": {
+    "test": "node --experimental-strip-types --no-warnings --test test/protocol.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "^5.9.3"
+  },
+  "license": "MIT"
+}
