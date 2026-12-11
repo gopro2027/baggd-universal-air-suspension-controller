@@ -2,7 +2,7 @@
 
 A Next.js app for controlling an Air Lift Performance 3P/3H manifold from Chrome using Web
 Bluetooth. It's built on [`../packages/baggd-ble`](../packages/baggd-ble), and is published to
-GitHub Pages by `.github/workflows/pages.yml`.
+GitHub Pages at https://app.baggd.co by `.github/workflows/pages.yml`.
 
 ```bash
 npm install

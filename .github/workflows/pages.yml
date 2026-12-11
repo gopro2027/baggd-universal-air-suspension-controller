@@ -28,8 +28,6 @@ jobs:
         run: npm install
       - name: Build static export
         working-directory: web
-        env:
-          GITHUB_PAGES: 'true'
         run: npm run build
       - uses: actions/upload-pages-artifact@v3
         with:

@@ -18,11 +18,11 @@ Performance 3P / 3H** manifolds over Bluetooth Low Energy.
 |---|---|
 | [`firmware/`](firmware) | ESP32 firmware (PlatformIO). Handheld touch controller for the Waveshare ESP32-S3-Touch-LCD-2.8 and the headless **baggd Stick** (ESP32 DevKit), both with game-controller support. |
 | [`packages/baggd-ble/`](packages/baggd-ble) | Dependency-free TypeScript BLE client for Web Bluetooth and React Native. |
-| [`web/`](web) | Next.js web controller using Web Bluetooth, deployed to GitHub Pages. |
+| [`web/`](web) | Next.js web controller using Web Bluetooth, deployed to GitHub Pages at [app.baggd.co](https://app.baggd.co). |
 
 ## Quick start
 
-**Web controller:** open the GitHub Pages site in Chrome or Edge, or run it locally:
+**Web controller:** open [app.baggd.co](https://app.baggd.co) in Chrome or Edge, or run it locally:
 
 ```bash
 cd web
