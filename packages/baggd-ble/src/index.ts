@@ -5,6 +5,8 @@ export * from './suspension.ts';
 export * from './gatt.ts';
 export { ManifoldClient, pgnName } from './client.ts';
 export type { ManifoldClientOptions } from './client.ts';
+export { GamepadMapper, ManualArbiter, PadButton, PadDpad, PadMisc, neutralPad } from './gamepad.ts';
+export type { GamepadState, MapperOutput, ManualTargetRef } from './gamepad.ts';
 
 /** DOWN (Airtekk) wire protocol: down.buildJog, down.FrameParser, ... */
 export { down };

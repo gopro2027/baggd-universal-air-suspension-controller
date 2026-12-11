@@ -262,6 +262,9 @@ export function useSuspension() {
     void save(CLIENT_ID_KEY, id);
   }, []);
 
+  /** An info line in the log. */
+  const note = useCallback((text: string) => pushLog({ dir: 'info', text }), [pushLog]);
+
   const clearLog = useCallback(() => {
     logBuf.current = [];
     dirty.current = true;
@@ -325,6 +328,7 @@ export function useSuspension() {
     connectSimulator,
     disconnect,
     clearLog,
+    note,
   };
 }
 

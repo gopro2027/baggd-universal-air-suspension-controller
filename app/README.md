@@ -25,6 +25,12 @@ TypeScript source (`"baggd-ble": "file:../packages/baggd-ble"`; Metro watches th
   press-and-hold up/down per corner and for front, rear and all. One corner can't be raised while
   another is lowered, and valves close when you let go, when the app goes to the background, or
   when the page loses focus.
+- **Game controller:** a pad paired with the phone (or connected to the computer, on the web)
+  drives the valves and recalls presets with the same layout as the baggd Stick: left stick for
+  the front and the left side, right stick for the rear and the right side, B + left stick for
+  one-stick pads, L1 + R1 to arm or disarm, R2 + D-pad or R2 + Y for presets. Pad and touch
+  requests are merged, so the direction already moving wins. A pad does nothing until it has been
+  seen at rest (after connecting and after the app comes back), and leaving the app releases it.
 - **Presets** (3P) / **gears** (DOWN): recall, and save the current ride to a slot. DOWN allows
   one gear change every 3 s.
 - **Tank**, **status** (ECU mode, controller, motion and faults on 3P; active gear and PIN on
@@ -48,13 +54,18 @@ npm run doctor       # expo-doctor
 
 `src/app` holds the Expo Router routes, `src/components` the screens, `src/hooks/useSuspension.ts`
 the connection state, and `src/ble` the platform glue: `connect.web.ts` (Web Bluetooth) and
-`connect.ts` (react-native-ble-manager on iOS and Android). `HoldButton.web.tsx` is a real
+`connect.ts` (react-native-ble-manager on iOS and Android). `src/hooks/useManualControl.ts` merges
+touch and controller requests through baggd-ble's `ManualArbiter`. Controller input comes from
+`src/gamepad/padInput.web.ts` (the browser Gamepad API) or `src/gamepad/padInput.ts`, backed by the
+local native module in [`modules/baggd-gamepad`](modules/baggd-gamepad) (GameController on iOS, a
+window input hook on Android). `HoldButton.web.tsx` is a real
 `<button>` with pointer capture; `HoldButton.tsx` uses react-native-gesture-handler so two buttons
 can be held at once.
 
 ## Phones
 
-Bluetooth uses `react-native-ble-manager`, a native module, so the app needs a
+Bluetooth uses `react-native-ble-manager` and controllers use the local `baggd-gamepad` module,
+both native code, so the app needs a
 [development build](https://docs.expo.dev/develop/development-builds/introduction/) rather than
 Expo Go. [`eas.json`](eas.json) has a `development` profile (dev client, internal distribution,
 Android APK) and a `preview` profile.

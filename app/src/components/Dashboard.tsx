@@ -1,15 +1,17 @@
 // Connected view: ride controls, presets and the side panels. Layout follows the old web
 // controller: two columns from 900 px wide, one column below that.
-import { useCallback, useRef } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Direction } from 'baggd-ble';
 import type { ManifoldState } from 'baggd-ble';
+import { useManualControl } from '../hooks/useManualControl';
+import type { ManualControl } from '../hooks/useManualControl';
 import type { Suspension } from '../hooks/useSuspension';
 import { CORNERS } from '../lib/corners';
 import { clamp01, formatPressure, heightPct } from '../lib/format';
 import type { Units } from '../lib/format';
 import { NARROW, WIDE, colors } from '../theme';
 import { DownModulePanel } from './DownModulePanel';
+import { GamepadPanel } from './GamepadPanel';
 import { HoldButton } from './HoldButton';
 import { Arrow, CarOutline } from './icons';
 import { LogPanel } from './LogPanel';
@@ -23,8 +25,6 @@ const GROUPS = [
   { id: 'all', label: 'All', corners: [0, 1, 2, 3] },
 ] as const;
 
-const isUp = (d: number) => d === Direction.UP || d === Direction.FULL_UP;
-
 export function Dashboard({ sus, state, units, mounted }: { sus: Suspension; state: ManifoldState; units: Units; mounted: boolean }) {
   const { width } = useWindowDimensions();
   const w = mounted ? width : 0;
@@ -32,10 +32,12 @@ export function Dashboard({ sus, state, units, mounted }: { sus: Suspension; sta
   const narrow = w < NARROW;
   const caps = sus.capabilities;
   const isDown = sus.brand === 'down';
+  const manual = useManualControl(sus, state);
 
   const side = (
     <View style={[styles.side, wide && styles.sideWide]}>
       <TankPanel state={state} units={units} showOutputs={!!caps?.outputs} />
+      <GamepadPanel manual={manual} isDown={isDown} />
       <StatusPanel sus={sus} state={state} />
       <DevicePanel sus={sus} state={state} />
     </View>
@@ -46,7 +48,7 @@ export function Dashboard({ sus, state, units, mounted }: { sus: Suspension; sta
     <View style={styles.grid}>
       <View style={[styles.columns, wide && styles.columnsWide]}>
         <View style={styles.main}>
-          <RidePanel sus={sus} state={state} units={units} narrow={narrow} />
+          <RidePanel sus={sus} manual={manual} state={state} units={units} narrow={narrow} />
           <PresetsPanel sus={sus} state={state} units={units} narrow={narrow} />
           {wide ? downPanel : null}
         </View>
@@ -60,38 +62,25 @@ export function Dashboard({ sus, state, units, mounted }: { sus: Suspension; sta
 
 // ------------------------------------------------------------------------------------------------
 
-function RidePanel({ sus, state, units, narrow }: { sus: Suspension; state: ManifoldState; units: Units; narrow: boolean }) {
-  const client = sus.client;
+function RidePanel({
+  sus,
+  manual,
+  state,
+  units,
+  narrow,
+}: {
+  sus: Suspension;
+  manual: ManualControl;
+  state: ManifoldState;
+  units: Units;
+  narrow: boolean;
+}) {
   const pressureMode = (state.status?.pressureState ?? 0) > 0;
   const ready = state.haveControl;
   const showHeight = !!sus.capabilities?.heightMode;
-
-  // Active press-and-hold buttons: id -> corners + direction. Enforces the rule that you can't
-  // raise one corner while lowering another.
-  const holds = useRef(new Map<string, { corners: readonly number[]; dir: number }>());
-
-  const startHold = useCallback(
-    (id: string, corners: readonly number[], dir: number) => {
-      const c = client.current;
-      if (!c) return false;
-      for (const h of holds.current.values()) if (isUp(h.dir) !== isUp(dir)) return false;
-      holds.current.set(id, { corners, dir });
-      void c.startManual(corners, dir);
-      return true;
-    },
-    [client],
-  );
-
-  const endHold = useCallback(
-    (id: string) => {
-      const h = holds.current.get(id);
-      if (!h) return;
-      holds.current.delete(id);
-      const stillHeld = new Set([...holds.current.values()].flatMap((x) => x.corners));
-      void client.current?.stopManual(h.corners.filter((c) => !stillHeld.has(c)));
-    },
-    [client],
-  );
+  // Touch holds go through the same arbiter as game controllers (useManualControl), which refuses
+  // a press in the other direction while anything is moving.
+  const { startHold, endHold } = manual;
 
   const target = pressureMode ? state.targetPressure : state.targetHeight;
   const tag =
