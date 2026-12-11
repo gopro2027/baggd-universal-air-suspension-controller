@@ -28,6 +28,17 @@ static void setSaveMode(bool on)
     lv_obj_set_style_text_color(title, hex(on ? color::WARN : color::MUTED), 0);
 }
 
+/** DOWN: a preset can only be used once the manifold has reported what it holds. */
+static bool presetKnown(int i)
+{
+#ifdef FLAVOR_DOWN
+    return g_snap.down.presetKnown[i];
+#else
+    (void)i;
+    return true;
+#endif
+}
+
 static bool calibrationBlocks()
 {
     const State &s = g_snap.state;
@@ -50,6 +61,11 @@ static void onPreset(int i)
 
     if (!saveMode)
     {
+        if (!presetKnown(i))
+        {
+            toast("Preset not read from the manifold yet", color::ERR);
+            return;
+        }
         auto recall = [i] {
             sendSimple(Cmd::RecallPreset, (uint8_t)i, 0, 0, [i](bool ok) {
                 char buf[32];
@@ -86,6 +102,12 @@ static void onPreset(int i)
     snprintf(text, sizeof(text), "LF %s  RF %s\nLR %s  RR %s", a, b, c, d);
     static char t[32];
     snprintf(t, sizeof(t), "Save to preset %d?", i + 1);
+#ifdef FLAVOR_DOWN
+    {
+        size_t used = strlen(text);
+        snprintf(text + used, sizeof(text) - used, "\nOverwrites the preset stored on the manifold.");
+    }
+#endif
     Command cmd;
     cmd.cmd = Cmd::SavePreset;
     cmd.a = (uint8_t)i;
@@ -163,7 +185,7 @@ void presetsUpdate()
     for (int i = 0; i < 5; i++)
     {
         char buf[40];
-        if (!p.valid)
+        if (!p.valid || !presetKnown(i))
             strcpy(buf, connectedRunning() ? "loading..." : "--");
         else if (pressure)
         {

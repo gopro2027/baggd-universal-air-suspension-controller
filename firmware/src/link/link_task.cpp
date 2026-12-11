@@ -1,5 +1,6 @@
-// The BLE task: owns the Link, the mlink::Session and the CalibrationWizard. Executes UI commands
-// from the bridge and publishes state snapshots back. Nothing here touches LVGL.
+// The BLE task: owns the Link and the manifold session (mlink::Session plus its CalibrationWizard
+// on the 3P, down::Session with -D FLAVOR_DOWN). Executes UI commands from the bridge and
+// publishes state snapshots back. Nothing here touches LVGL.
 #include "link_task.h"
 
 #include "app/bridge.h"
@@ -13,8 +14,21 @@
 #include "mlink_session.h"
 
 static Link *mLink;
-static mlink::Session *session;
+static ManifoldSession *session;
+
+#ifdef FLAVOR_DOWN
+// No calibration on the DOWN module.
+static inline void wizardReset() {}
+static inline void wizardTick(uint32_t) {}
+static inline uint32_t wizardRevision() { return 0; }
+static inline bool wizardActive() { return false; }
+#else
 static mlink::CalibrationWizard *wizard;
+static inline void wizardReset() { wizard->reset(); }
+static inline void wizardTick(uint32_t now) { wizard->tick(now); }
+static inline uint32_t wizardRevision() { return wizard->revision(); }
+static inline bool wizardActive() { return wizard->active(); }
+#endif
 // Merges touch and gamepad holds into the one manual request (see mlink_gamepad.h).
 static mlink::ManualArbiter *arbiter;
 static uint8_t touchUp = 0, touchDown = 0;
@@ -25,7 +39,11 @@ static void publish()
 {
     static Snapshot snap; // ~1.3 KB: keep it off the task stack
     snap.state = session->state();
+#ifdef FLAVOR_DOWN
+    snap.down = session->extra();
+#else
     snap.cal = wizard->view();
+#endif
     snap.link = mLink->state();
     strlcpy(snap.linkText, mLink->statusText(), sizeof(snap.linkText));
     strlcpy(snap.peer, mLink->peer(), sizeof(snap.peer));
@@ -41,6 +59,7 @@ static bool movingLockout()
     return prefsGet().driveLock && s.accelValid && s.accel.isMoving == 1;
 }
 
+#ifndef FLAVOR_DOWN
 static void readGroup(SettingsGroup g, uint16_t token)
 {
     using namespace mlink;
@@ -58,6 +77,7 @@ static void readGroup(SettingsGroup g, uint16_t token)
     case SettingsGroup::Setup: session->readSettings(setup, sizeof(setup) / sizeof(setup[0]), done); break;
     }
 }
+#endif
 
 static void execute(const Command &c, uint32_t now)
 {
@@ -111,8 +131,52 @@ static void execute(const Command &c, uint32_t now)
         gamepadsCommand(c, now);
         bridgePostResult(token, true);
         break;
+#ifdef FLAVOR_DOWN
+    case Cmd::SavePreset:
+        session->savePreset(c.a, c.values, done);
+        break;
+    case Cmd::DownLieDown:
+        bridgePostResult(token, !movingLockout() && session->lieDown());
+        break;
+    case Cmd::DownSetIgnition:
+        bridgePostResult(token, session->setIgnition(c.a != 0, c.b));
+        break;
+    case Cmd::DownSetGearEnabled:
+        bridgePostResult(token, session->setGearEnabled(c.a, c.b != 0));
+        break;
+    case Cmd::DownSetDropOnOff:
+        bridgePostResult(token, session->setDropOnIgnitionOff(c.a != 0));
+        break;
+    case Cmd::DownSetPin:
+        bridgePostResult(token, c.value >= 0 && session->setPin((uint16_t)c.value));
+        break;
+    // 3P-only commands: settings records, compressor, calibration
+    case Cmd::ReadSettings:
+    case Cmd::WriteSetting:
+    case Cmd::WriteDuty:
+    case Cmd::CompressorDisable:
+    case Cmd::CompressorForce:
+    case Cmd::HeightAdMode:
+    case Cmd::FactoryReset:
+    case Cmd::TakeControl:
+    case Cmd::SyncCalibration:
+    case Cmd::CalBegin:
+    case Cmd::CalContinue:
+    case Cmd::CalRetry:
+    case Cmd::CalCancel:
+    case Cmd::CalClose:
+        bridgePostResult(token, false);
+        break;
+#else
     case Cmd::SavePreset:
         session->savePreset(c.a, c.values, c.b != 0, done);
+        break;
+    case Cmd::DownLieDown:
+    case Cmd::DownSetIgnition:
+    case Cmd::DownSetGearEnabled:
+    case Cmd::DownSetDropOnOff:
+    case Cmd::DownSetPin:
+        bridgePostResult(token, false);
         break;
     case Cmd::ReadSettings:
         readGroup((SettingsGroup)c.a, token);
@@ -160,19 +224,20 @@ static void execute(const Command &c, uint32_t now)
     case Cmd::CalClose:
         wizard->close();
         break;
+#endif
     case Cmd::Pair:
         session->end();
-        wizard->reset();
+        wizardReset();
         mLink->pair(c.text);
         break;
     case Cmd::ForgetManifold:
         session->end();
-        wizard->reset();
+        wizardReset();
         mLink->forget();
         break;
     case Cmd::Reconnect:
         session->end();
-        wizard->reset();
+        wizardReset();
         mLink->disconnect(500);
         break;
     }
@@ -209,7 +274,7 @@ void stepGamepads(uint32_t now)
     GamepadContext ctx;
     ctx.session = session;
     ctx.arbiter = arbiter;
-    ctx.blocked = !running || wizard->active();
+    ctx.blocked = !running || wizardActive();
     ctx.manifoldUp = running;
     ctx.driveLocked = running && movingLockout();
     ctx.presetsAllowed = running && !movingLockout() && !(st.calibration.valid && st.calibration.needsCalibration());
@@ -224,15 +289,19 @@ void linkStep(uint32_t now)
 
     if (mLink->connected() && !sessionUp)
     {
+#ifdef FLAVOR_DOWN
+        session->begin(now); // the DOWN module has no client authorisation
+#else
         ControllerPrefs p = prefsGet();
         session->begin((const uint8_t *)p.clientId, now);
+#endif
         sessionUp = true;
         connectFailedAt = 0;
     }
     else if (!mLink->connected() && sessionUp)
     {
         session->end();
-        wizard->reset();
+        wizardReset();
         dropAllHolds();
         sessionUp = false;
     }
@@ -261,14 +330,14 @@ void linkStep(uint32_t now)
         arbiter->apply();
 
         session->tick(now);
-        wizard->tick(now);
+        wizardTick(now);
 
         mlink::LinkPhase phase = session->state().phase;
         if (session->rxTimedOut(now))
         {
             log_w("No data from manifold for %u ms, reconnecting", (unsigned)mlink::RX_TIMEOUT_MS);
             session->end();
-            wizard->reset();
+            wizardReset();
             dropAllHolds();
             sessionUp = false;
             mLink->disconnect(1000);
@@ -307,12 +376,12 @@ void linkStep(uint32_t now)
     // Publish on change, and at least every 500 ms (scan list, status text).
     static ScanResult scanTmp[MAX_SCAN_RESULTS];
     uint8_t scanCount = mLink->scanResults(scanTmp, MAX_SCAN_RESULTS);
-    if (session->revision() != lastPublishedRev || wizard->revision() != lastWizardRev || mLink->state() != lastLink ||
+    if (session->revision() != lastPublishedRev || wizardRevision() != lastWizardRev || mLink->state() != lastLink ||
         scanCount != lastScanCount || gamepadsRevision() != lastGamepadRev || now - lastPublishMs > 500)
     {
         lastGamepadRev = gamepadsRevision();
         lastPublishedRev = session->revision();
-        lastWizardRev = wizard->revision();
+        lastWizardRev = wizardRevision();
         lastLink = mLink->state();
         lastScanCount = scanCount;
         lastPublishMs = now;
@@ -323,8 +392,10 @@ void linkStep(uint32_t now)
 void linkSetup(Link *link)
 {
     mLink = link;
-    session = new mlink::Session([](const uint8_t *d, size_t n) { mLink->write(d, n); });
+    session = new ManifoldSession([](const uint8_t *d, size_t n) { mLink->write(d, n); });
+#ifndef FLAVOR_DOWN
     wizard = new mlink::CalibrationWizard(*session);
+#endif
     arbiter = new mlink::ManualArbiter(*session);
     gamepadsSetup(); // Bluepad32 first: it owns BTstack scanning; the BLE link hooks in after
     mLink->begin();

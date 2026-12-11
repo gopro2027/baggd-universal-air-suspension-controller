@@ -74,7 +74,11 @@ const char *phaseName(mlink::LinkPhase p)
     case mlink::LinkPhase::Connecting: return "CONNECT sent";
     case mlink::LinkPhase::Rejected: return "rejected (manifold not in pairing mode?)";
     case mlink::LinkPhase::NoReply: return "no reply to CONNECT";
+#ifdef FLAVOR_DOWN
+    case mlink::LinkPhase::Sync: return "connected, waiting for data";
+#else
     case mlink::LinkPhase::Sync: return "authorised, waiting for control";
+#endif
     case mlink::LinkPhase::Running: return "in control";
     }
     return "?";

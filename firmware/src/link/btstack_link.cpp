@@ -1,4 +1,9 @@
-// BTstack central for the manifold's Microchip RN4020 MLDP transparent-UART service.
+// BTstack central for the manifold's transparent-UART BLE service. The GATT profile depends on the
+// build flavor (-D FLAVOR_DOWN or not):
+//   3P    Microchip RN4020 MLDP: 128-bit service, one characteristic for notify and write,
+//         found by its advertised service UUID.
+//   DOWN  generic FFF0 module: notify on FFF1, write (with response) on FFF2, found by the
+//         advertised name "DOWN" or FFE1 service data. One Link::write = one ATT write.
 //
 // BTstack is shared with Bluepad32 (gamepads), so NimBLE is gone. BTstack is not thread-safe:
 // every BTstack call runs on its run-loop thread (posted with
@@ -11,10 +16,12 @@
 // found" (uni_bt_le.c), so our manifold connection is left alone.
 #include "link.h"
 
-#include "mlink_protocol.h"
 #include "app/prefs.h"
+#include "down_protocol.h"
+#include "mlink_protocol.h"
 
 #include <freertos/FreeRTOS.h>
+#include <freertos/message_buffer.h>
 #include <freertos/queue.h>
 #include <freertos/stream_buffer.h>
 
@@ -25,6 +32,14 @@ extern "C" {
 static constexpr uint32_t CONNECT_TIMEOUT_MS = 6000;
 static constexpr uint32_t GATT_TIMEOUT_MS = 8000;
 static constexpr uint32_t SCAN_KICK_MS = 5000;
+
+#ifdef FLAVOR_DOWN
+// Frames are tiny (<= 8 bytes) and must not be merged or split: the TX buffer keeps message
+// boundaries, and every write waits for its response like the module's own app does.
+static constexpr bool FORCE_WRITE_WITH_RESPONSE = true;
+#else
+static constexpr bool FORCE_WRITE_WITH_RESPONSE = false;
+#endif
 
 namespace
 {
@@ -56,9 +71,10 @@ struct BtState
     bool secured = false;
     bool pairingTried = false;
     gatt_client_service_t service = {};
-    gatt_client_characteristic_t data = {};
+    gatt_client_characteristic_t data = {};    // notifications (RX)
+    gatt_client_characteristic_t write = {};   // writes (TX); same as data on the 3P
     gatt_client_characteristic_t control = {};
-    bool haveData = false, haveControl = false;
+    bool haveData = false, haveWrite = false, haveControl = false;
     gatt_client_notification_t dataListener = {};
     gatt_client_notification_t controlListener = {};
     bool listening = false;
@@ -117,13 +133,18 @@ void postSimple(Ev type, const char *reason = "")
 
 void sendNextChunk(void *);
 
+bool writeWithoutResponse()
+{
+    return !FORCE_WRITE_WITH_RESPONSE && (bt.write.properties & ATT_PROPERTY_WRITE_WITHOUT_RESPONSE);
+}
+
 void requestWrite()
 {
     if (bt.con == HCI_CON_HANDLE_INVALID || bt.stage != BtState::Stage::Ready || bt.writeRequested || bt.writeInFlight)
         return;
     if (xStreamBufferIsEmpty(txBuf))
         return;
-    if (bt.data.properties & ATT_PROPERTY_WRITE_WITHOUT_RESPONSE)
+    if (writeWithoutResponse())
     {
         bt.writeRequested = true;
         writeReg.callback = sendNextChunk;
@@ -152,15 +173,15 @@ void sendNextChunk(void *)
     size_t n = xStreamBufferReceive(txBuf, bt.chunk, sizeof(bt.chunk), 0);
     if (n == 0)
         return;
-    if (bt.data.properties & ATT_PROPERTY_WRITE_WITHOUT_RESPONSE)
+    if (writeWithoutResponse())
     {
-        gatt_client_write_value_of_characteristic_without_response(bt.con, bt.data.value_handle, (uint16_t)n, bt.chunk);
+        gatt_client_write_value_of_characteristic_without_response(bt.con, bt.write.value_handle, (uint16_t)n, bt.chunk);
         requestWrite();
     }
     else
     {
         bt.writeInFlight = true;
-        if (gatt_client_write_value_of_characteristic(writeResponseHandler, bt.con, bt.data.value_handle, (uint16_t)n,
+        if (gatt_client_write_value_of_characteristic(writeResponseHandler, bt.con, bt.write.value_handle, (uint16_t)n,
                                                       bt.chunk) != ERROR_CODE_SUCCESS)
             bt.writeInFlight = false;
     }
@@ -172,7 +193,7 @@ void gattHandler(uint8_t type, uint16_t channel, uint8_t *packet, uint16_t size)
 
 void fail(const char *why)
 {
-    log_w("MLDP setup failed: %s", why);
+    log_w("Manifold link setup failed: %s", why);
     bt.stage = BtState::Stage::Idle;
     postSimple(Ev::SetupFailed, why);
     if (bt.con != HCI_CON_HANDLE_INVALID)
@@ -217,6 +238,19 @@ void gattHandler(uint8_t type, uint16_t, uint8_t *packet, uint16_t)
     {
         gatt_client_characteristic_t c;
         gatt_event_characteristic_query_result_get_characteristic(packet, &c);
+#ifdef FLAVOR_DOWN
+        if (c.uuid16 == down::NOTIFY_UUID16)
+        {
+            bt.data = c;
+            bt.haveData = true;
+        }
+        else if (c.uuid16 == down::WRITE_UUID16)
+        {
+            bt.write = c;
+            bt.haveWrite = true;
+        }
+        break;
+#endif
         if (memcmp(c.uuid128, DATA_UUID, 16) == 0)
         {
             bt.data = c;
@@ -236,14 +270,21 @@ void gattHandler(uint8_t type, uint16_t, uint8_t *packet, uint16_t)
         {
         case BtState::Stage::Services:
             if (status != ATT_ERROR_SUCCESS || bt.service.end_group_handle == 0)
-                return fail("MLDP service not found");
+                return fail("manifold service not found");
             bt.stage = BtState::Stage::Chars;
             if (gatt_client_discover_characteristics_for_service(gattHandler, bt.con, &bt.service) != ERROR_CODE_SUCCESS)
                 fail("characteristic discovery refused");
             break;
         case BtState::Stage::Chars:
             if (status != ATT_ERROR_SUCCESS || !bt.haveData)
-                return fail("MLDP data characteristic missing");
+                return fail("data characteristic missing");
+#ifdef FLAVOR_DOWN
+            if (!bt.haveWrite || !(bt.write.properties & (ATT_PROPERTY_WRITE | ATT_PROPERTY_WRITE_WITHOUT_RESPONSE)))
+                return fail("write characteristic missing");
+#else
+            bt.write = bt.data;
+            bt.haveWrite = true;
+#endif
             if (!(bt.data.properties & (ATT_PROPERTY_NOTIFY | ATT_PROPERTY_INDICATE)))
                 return fail("data characteristic cannot notify");
             gatt_client_listen_for_characteristic_value_updates(&bt.dataListener, notificationHandler, bt.con, &bt.data);
@@ -256,7 +297,7 @@ void gattHandler(uint8_t type, uint16_t, uint8_t *packet, uint16_t)
             {
                 // The RN4020 wants an encrypted link: just-works pair once, then retry (smHandler).
                 bt.pairingTried = true;
-                log_i("MLDP needs encryption, pairing");
+                log_i("Manifold link needs encryption, pairing");
                 sm_request_pairing(bt.con);
                 return;
             }
@@ -290,18 +331,45 @@ void gattHandler(uint8_t type, uint16_t, uint8_t *packet, uint16_t)
 void startGatt()
 {
     bt.stage = BtState::Stage::Services;
-    bt.haveData = bt.haveControl = false;
+    bt.haveData = bt.haveWrite = bt.haveControl = false;
     memset(&bt.service, 0, sizeof(bt.service));
-    if (gatt_client_discover_primary_services_by_uuid128(gattHandler, bt.con, SERVICE_UUID) != ERROR_CODE_SUCCESS)
+#ifdef FLAVOR_DOWN
+    uint8_t err = gatt_client_discover_primary_services_by_uuid16(gattHandler, bt.con, down::SERVICE_UUID16);
+#else
+    uint8_t err = gatt_client_discover_primary_services_by_uuid128(gattHandler, bt.con, SERVICE_UUID);
+#endif
+    if (err != ERROR_CODE_SUCCESS)
         fail("service discovery refused");
 }
 
 // ---------------------------------------------------------------- BTstack thread: HCI / SM events
 
-bool advertisesMldp(const uint8_t *data, uint8_t len)
+#ifdef FLAVOR_DOWN
+/** Advertised name "DOWN", or service data under FFE1. */
+bool advertisesManifold(const uint8_t *data, uint8_t len)
+{
+    ad_context_t ctx;
+    const size_t nameLen = strlen(down::ADV_NAME);
+    for (ad_iterator_init(&ctx, len, data); ad_iterator_has_more(&ctx); ad_iterator_next(&ctx))
+    {
+        uint8_t t = ad_iterator_get_data_type(&ctx);
+        const uint8_t *d = ad_iterator_get_data(&ctx);
+        uint8_t n = ad_iterator_get_data_len(&ctx);
+        if ((t == BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME || t == BLUETOOTH_DATA_TYPE_SHORTENED_LOCAL_NAME) &&
+            n == nameLen && memcmp(d, down::ADV_NAME, nameLen) == 0)
+            return true;
+        if (t == BLUETOOTH_DATA_TYPE_SERVICE_DATA_16_BIT_UUID && n >= 2 &&
+            little_endian_read_16(d, 0) == down::ADV_SERVICE_DATA_UUID16)
+            return true;
+    }
+    return false;
+}
+#else
+bool advertisesManifold(const uint8_t *data, uint8_t len)
 {
     return ad_data_contains_uuid128(len, data, SERVICE_UUID);
 }
+#endif
 
 void advName(const uint8_t *data, uint8_t len, char *out, size_t outLen)
 {
@@ -347,7 +415,7 @@ void hciHandler(uint8_t type, uint16_t, uint8_t *packet, uint16_t size)
     {
         uint8_t len = gap_event_advertising_report_get_data_length(packet);
         const uint8_t *data = gap_event_advertising_report_get_data(packet);
-        if (!advertisesMldp(data, len))
+        if (!advertisesManifold(data, len))
             return;
         Event e = {};
         e.type = Ev::Adv;
@@ -514,7 +582,12 @@ public:
         parseUuid(CONTROL_UUID, mlink::MLDP_CONTROL_CHAR_UUID);
         events = xQueueCreate(32, sizeof(Event));
         rxBuf = xStreamBufferCreate(4096, 1);
+#ifdef FLAVOR_DOWN
+        // keeps each frame whole (one ATT write each); the stream-buffer calls work on it too
+        txBuf = (StreamBufferHandle_t)xMessageBufferCreate(1024);
+#else
         txBuf = xStreamBufferCreate(1024, 1);
+#endif
         // Bluepad32 has already started BTstack (bp32 setup runs first); hook in on its thread.
         initReg.callback = initBtstackSide;
         btstack_run_loop_execute_on_main_thread(&initReg);

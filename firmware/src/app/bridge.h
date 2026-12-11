@@ -1,9 +1,10 @@
-// Thread boundary between the BLE task (owns mlink::Session) and the LVGL loop (owns the UI).
+// Thread boundary between the BLE task (owns the manifold session) and the LVGL loop (owns the UI).
 // LVGL is single-threaded: the UI only reads snapshots and posts commands; it never calls BLE.
 #pragma once
 
 #include <Arduino.h>
 
+#include "down_session.h"
 #include "mlink_calibration.h"
 #include "mlink_session.h"
 
@@ -41,8 +42,9 @@ struct GamepadInfo
 
 struct Snapshot
 {
-    mlink::State state;
-    mlink::CalibrationView cal;
+    mlink::State state;          // both flavors publish their live state in this shape
+    mlink::CalibrationView cal;  // 3P only
+    down::Extra down;            // DOWN only: PIN, settings record, which gears are known
     LinkState link = LinkState::Starting;
     char linkText[48] = "";
     char peer[18] = "";
@@ -86,7 +88,20 @@ enum class Cmd : uint8_t
     GamepadRemove,     // text = MAC: disconnect, forget its bond, drop from the allow-list
     GamepadDisconnectAll,
     GamepadForgetAll,
+    // DOWN flavor only (refused on the 3P)
+    DownLieDown,
+    DownSetIgnition,   // a = enabled 0/1, b = gear 1-5
+    DownSetGearEnabled,// a = gear 1-5, b = on 0/1
+    DownSetDropOnOff,  // a = on 0/1
+    DownSetPin,        // value = 0-9999, 0 clears the PIN
 };
+
+// The manifold protocol is picked at build time: -D FLAVOR_DOWN for DOWN modules, else Air Lift 3P.
+#ifdef FLAVOR_DOWN
+using ManifoldSession = down::Session;
+#else
+using ManifoldSession = mlink::Session;
+#endif
 
 /** Groups of manifold settings read together when a settings page opens. */
 enum class SettingsGroup : uint8_t { Operation, Display, Compressor, Setup };

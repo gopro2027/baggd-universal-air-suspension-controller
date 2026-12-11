@@ -1,5 +1,5 @@
 // Bluepad32 gamepads relayed to the manifold. Everything here runs on the BLE task (link_task),
-// next to mlink::Session, so pad input, touch input and the session share one thread.
+// next to the manifold session, so pad input, touch input and the session share one thread.
 #pragma once
 
 #include <Arduino.h>
@@ -8,13 +8,12 @@
 
 namespace mlink
 {
-class Session;
 class ManualArbiter;
 } // namespace mlink
 
 struct GamepadContext
 {
-    mlink::Session *session;
+    ManifoldSession *session; // mlink::Session or down::Session, per build flavor
     mlink::ManualArbiter *arbiter;
     bool blocked;        // no pad valve control (calibration wizard open, not in control, disabled)
     bool presetsAllowed; // manifold running, calibrated, not moving

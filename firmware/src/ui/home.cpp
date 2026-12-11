@@ -2,6 +2,7 @@
 #include "screens.h"
 #include "ui_common.h"
 
+
 #include "mlink_protocol.h"
 
 using namespace mlink;
@@ -233,7 +234,13 @@ void homeUpdate()
         case LinkPhase::Connecting: msg = "Connecting to manifold..."; break;
         case LinkPhase::Rejected: msg = "Manifold rejected this controller. It may need to be put in pairing mode."; break;
         case LinkPhase::NoReply: msg = "Manifold did not answer. Retrying..."; break;
-        case LinkPhase::Sync: msg = s.calibrationInProgress ? nullptr : "Taking control..."; break;
+        case LinkPhase::Sync:
+#ifdef FLAVOR_DOWN
+            msg = "Waiting for manifold data...";
+#else
+            msg = s.calibrationInProgress ? nullptr : "Taking control...";
+#endif
+            break;
         default: break;
         }
     }

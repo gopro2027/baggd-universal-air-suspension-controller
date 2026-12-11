@@ -158,7 +158,20 @@ struct State
 
 // ---------------------------------------------------------------- session
 
-class Session
+/**
+ * What ManualArbiter drives: a session that opens/closes valves and reports the current request
+ * in state().springs / state().direction. Implemented by mlink::Session and down::Session.
+ */
+class ManualTarget
+{
+public:
+    virtual ~ManualTarget() = default;
+    virtual const State &state() const = 0;
+    virtual bool manual(uint8_t cornerMask, uint8_t dir) = 0;
+    virtual void manualRelease(uint8_t cornerMask) = 0;
+};
+
+class Session : public ManualTarget
 {
 public:
     using Writer = std::function<void(const uint8_t *chunk, size_t len)>;
@@ -176,7 +189,7 @@ public:
     void tick(uint32_t nowMs);
     bool rxTimedOut(uint32_t nowMs) const;
 
-    const State &state() const { return state_; }
+    const State &state() const override { return state_; }
     /** Increments whenever state() changes, so observers can cheaply detect updates. */
     uint32_t revision() const { return revision_; }
     /** Optional raw frame observer (diagnostics). */
@@ -186,9 +199,9 @@ public:
     /** Recall preset 0-4. Fails (returns false) without control. */
     bool recallPreset(uint8_t preset);
     /** Open valves for cornerMask in direction . False if the direction conflicts. */
-    bool manual(uint8_t cornerMask, uint8_t dir);
+    bool manual(uint8_t cornerMask, uint8_t dir) override;
     /** Close valves for cornerMask. */
-    void manualRelease(uint8_t cornerMask);
+    void manualRelease(uint8_t cornerMask) override;
     void releaseAll() { manualRelease(CORNER_MASK_ALL); }
     void setCompressorDisabled(bool disabled);
     /** 0 = automatic, 1 = force on, 2 = force off (SettingsCompressor's on/off dialog). */

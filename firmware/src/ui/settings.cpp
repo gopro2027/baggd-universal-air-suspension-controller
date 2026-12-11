@@ -1,5 +1,6 @@
 // Settings: manifold settings (operation, display, compressor and setup),
 // calibration, diagnostics, pairing and controller preferences.
+// The DOWN flavor replaces the 3P manifold pages with its own (see buildDownManifold).
 #include "screens.h"
 #include "ui_common.h"
 
@@ -9,6 +10,19 @@
 #include <vector>
 
 using namespace mlink;
+
+// Text that differs between the 3P and DOWN builds.
+#ifdef FLAVOR_DOWN
+#define MANIFOLD_TYPE "DOWN"
+#define SYNC_TEXT "waiting for data"
+#define SCAN_NOTE "Modules advertising the name DOWN appear here while the controller is searching."
+#define NOT_AFFILIATED "Airtekk or the maker of the DOWN module"
+#else
+#define MANIFOLD_TYPE "3P"
+#define SYNC_TEXT "syncing"
+#define SCAN_NOTE "Manifolds advertising the Air Lift service appear here while the controller is searching."
+#define NOT_AFFILIATED "Air Lift Company"
+#endif
 
 namespace
 {
@@ -283,6 +297,15 @@ static void addStepper(Page *p, const char *label, int minV, int maxV, int step,
     });
 }
 
+static bool requireLink()
+{
+    if (connectedRunning())
+        return true;
+    toast("Not connected to the manifold", color::ERR);
+    return false;
+}
+
+#ifndef FLAVOR_DOWN
 // ---------------------------------------------------------------- manifold setting helpers
 
 static int setting(SettingId id) { return g_snap.state.settings[id]; }
@@ -308,14 +331,6 @@ static void readGroup(SettingsGroup g)
         if (!ok)
             toast("Could not read settings", color::ERR);
     });
-}
-
-static bool requireLink()
-{
-    if (connectedRunning())
-        return true;
-    toast("Not connected to the manifold", color::ERR);
-    return false;
 }
 
 // ---------------------------------------------------------------- pages
@@ -592,6 +607,164 @@ static void buildDiagnostics()
     addInfo(p, "Request failures", [](char *b, size_t n) { snprintf(b, n, "%lu", (unsigned long)g_snap.state.requestFailures); });
 }
 
+#endif // !FLAVOR_DOWN
+
+#ifdef FLAVOR_DOWN
+// ---------------------------------------------------------------- DOWN manifold pages
+
+static void downResult(bool ok, const char *what)
+{
+    char buf[48];
+    snprintf(buf, sizeof(buf), ok ? "%s sent" : "%s refused", what);
+    toast(buf, ok ? color::UP : color::ERR, 1800);
+}
+
+static void sendDown(Cmd cmd, uint8_t a, uint8_t b, int32_t value, const char *what)
+{
+    if (!requireLink())
+        return;
+    sendSimple(cmd, a, b, value, [what](bool ok) { downResult(ok, what); });
+}
+
+static int downSetting(std::function<int(const down::Settings &)> fn)
+{
+    return connectedRunning() && g_snap.down.settingsValid ? fn(g_snap.down.settings) : -1;
+}
+
+/** Four tap-to-cycle digits and a Set button. */
+static void addPinEntry(Page *p)
+{
+    static uint8_t digits[4] = {};
+    lv_obj_t *r = row(p, 48);
+    for (int i = 0; i < 4; i++)
+    {
+        lv_obj_t *b = makeButton(r, "0", 34, 36, color::PANEL);
+        lv_obj_align(b, LV_ALIGN_LEFT_MID, i * 38, 0);
+        lv_obj_t *l = lv_obj_get_child(b, 0);
+        onClick(b, [i, l] {
+            digits[i] = (uint8_t)((digits[i] + 1) % 10);
+            char t[2] = {(char)('0' + digits[i]), 0};
+            setText(l, t);
+        });
+    }
+    lv_obj_t *set = makeButton(r, "Set PIN", 62, 36, color::ACCENT);
+    lv_obj_align(set, LV_ALIGN_RIGHT_MID, 0, 0);
+    onClick(set, [] {
+        if (!requireLink())
+            return;
+        static char text[64];
+        int pin = digits[0] * 1000 + digits[1] * 100 + digits[2] * 10 + digits[3];
+        if (pin == 0)
+        {
+            toast("0000 means no PIN: use Clear PIN", color::WARN);
+            return;
+        }
+        snprintf(text, sizeof(text), "Store PIN %u%u%u%u on the manifold?", digits[0], digits[1], digits[2], digits[3]);
+        confirm("Set PIN?", text, "Set", [pin] { sendDown(Cmd::DownSetPin, 0, 0, pin, "PIN"); });
+    });
+}
+
+static void buildDownManifold()
+{
+    Page *p = makePage("DOWN manifold");
+    addHeader(p, "LOW-LYING");
+    addButton(p, LV_SYMBOL_DOWN " Lie down now", [] {
+        if (!requireLink() || !canControl())
+            return;
+        confirm("Lie down now?", "The manifold lowers the car all the way.", "Lower", [] {
+            sendDown(Cmd::DownLieDown, 0, 0, 0, "Lie down");
+        });
+    }, 0x3A2A1E);
+    addSwitch(p, "Drop when ignition off", [] { return downSetting([](const down::Settings &s) { return (int)s.dropOnIgnitionOff(); }); },
+              [](bool v) { sendDown(Cmd::DownSetDropOnOff, v ? 1 : 0, 0, 0, "Drop setting"); });
+
+    addHeader(p, "IGNITION");
+    addChoice(p, "Ignition on goes to", "Nothing\nPreset 1\nPreset 2\nPreset 3\nPreset 4\nPreset 5",
+              [] {
+                  return downSetting([](const down::Settings &s) {
+                      uint8_t g = s.ignitionGear();
+                      return s.ignitionEnabled() && g >= 1 && g <= 5 ? (int)g : 0;
+                  });
+              },
+              [](int v) {
+                  // "Nothing" keeps the stored gear and clears the enable flag.
+                  uint8_t gear = v > 0 ? (uint8_t)v : (g_snap.down.settingsValid ? g_snap.down.settings.ignitionGear() : 1);
+                  if (gear < 1 || gear > 5)
+                      gear = 1;
+                  sendDown(Cmd::DownSetIgnition, v > 0 ? 1 : 0, gear, 0, "Ignition setting");
+              });
+
+    addHeader(p, "PRESETS ENABLED");
+    for (uint8_t g = 1; g <= 5; g++)
+    {
+        static const char *names[] = {"", "Preset 1", "Preset 2", "Preset 3", "Preset 4", "Preset 5"};
+        addSwitch(p, names[g], [g] { return downSetting([g](const down::Settings &s) { return (int)s.gearEnabled(g); }); },
+                  [g](bool v) { sendDown(Cmd::DownSetGearEnabled, g, v ? 1 : 0, 0, "Preset setting"); });
+    }
+    addNote(p, "Not yet checked on a real module: if a switch shows the opposite of what the manifold does, "
+               "please report it.");
+
+    addHeader(p, "PIN");
+    addInfo(p, "PIN on manifold", [](char *b, size_t n) {
+        const down::Extra &x = g_snap.down;
+        snprintf(b, n, "%s", !connectedRunning() || !x.pinKnown ? "--" : x.pinSet ? "set" : "none");
+    });
+    addPinEntry(p);
+    addButton(p, "Clear PIN", [] {
+        if (!requireLink())
+            return;
+        confirm("Clear PIN?", "Removes the PIN stored on the manifold.", "Clear",
+                [] { sendDown(Cmd::DownSetPin, 0, 0, 0, "PIN"); });
+    });
+    addNote(p, "The PIN is used by phone apps for this manifold; this controller does not need it.");
+}
+
+static void buildDownDiagnostics()
+{
+    Page *p = makePage("Diagnostics");
+    diagnosticsPage = p;
+    addHeader(p, "LIVE");
+    addInfo(p, "LF RF LR RR (psi)", [](char *b, size_t n) {
+        const State &s = g_snap.state;
+        if (s.pressureValid)
+            snprintf(b, n, "%u %u %u %u", s.pressure[LF] / 10, s.pressure[RF] / 10, s.pressure[LR] / 10, s.pressure[RR] / 10);
+        else
+            snprintf(b, n, "--");
+    });
+    addInfo(p, "Tank (psi)", [](char *b, size_t n) {
+        const State &s = g_snap.state;
+        if (s.analogValid) snprintf(b, n, "%u", s.analog.tank / 10); else snprintf(b, n, "--");
+    });
+    addInfo(p, "Active preset", [](char *b, size_t n) {
+        const State &s = g_snap.state;
+        if (!s.statusValid) snprintf(b, n, "--");
+        else if (s.status.controlMode == mode::PRESSURE_PRESET) snprintf(b, n, "%u", s.status.modeParam + 1);
+        else snprintf(b, n, "none");
+    });
+    addHeader(p, "SETTINGS RECORD");
+    addInfo(p, "Raw bytes", [](char *b, size_t n) {
+        const down::Extra &x = g_snap.down;
+        if (x.settingsValid)
+            snprintf(b, n, "%02X %02X %02X %02X", x.settings.d[0], x.settings.d[1], x.settings.d[2], x.settings.d[3]);
+        else
+            snprintf(b, n, "--");
+    });
+    addInfo(p, "Presets read", [](char *b, size_t n) {
+        const down::Extra &x = g_snap.down;
+        int k = 0;
+        for (bool v : x.presetKnown)
+            k += v;
+        snprintf(b, n, "%d of 5", k);
+    });
+    addHeader(p, "LINK");
+    addInfo(p, "Frames / errors", [](char *b, size_t n) {
+        const State &s = g_snap.state;
+        snprintf(b, n, "%lu / %lu", (unsigned long)s.framesRx, (unsigned long)s.parseErrors);
+    });
+    addInfo(p, "Failed saves", [](char *b, size_t n) { snprintf(b, n, "%lu", (unsigned long)g_snap.state.requestFailures); });
+}
+#endif // FLAVOR_DOWN
+
 static void buildManifoldLink()
 {
     Page *p = makePage("Manifold");
@@ -599,7 +772,7 @@ static void buildManifoldLink()
     addInfo(p, "Address", [](char *b, size_t n) { snprintf(b, n, "%s", g_snap.peer[0] ? g_snap.peer : "--"); });
     addInfo(p, "Saved", [](char *b, size_t n) { snprintf(b, n, "%s", g_prefs.manifoldMac[0] ? g_prefs.manifoldMac : "(none)"); });
     addInfo(p, "Session", [](char *b, size_t n) {
-        static const char *names[] = {"idle", "connecting", "rejected", "no reply", "syncing", "in control"};
+        static const char *names[] = {"idle", "connecting", "rejected", "no reply", SYNC_TEXT, "in control"};
         snprintf(b, n, "%s", names[(int)g_snap.state.phase]);
     });
     addButton(p, LV_SYMBOL_REFRESH " Reconnect", [] { sendSimple(Cmd::Reconnect); });
@@ -641,7 +814,7 @@ static void buildManifoldLink()
             }
         });
     }
-    addNote(p, "Manifolds advertising the Air Lift service appear here while the controller is searching.");
+    addNote(p, SCAN_NOTE);
 }
 
 static void buildController()
@@ -697,6 +870,7 @@ static void buildController()
                   g_prefs = prefsGet();
               });
     addNote(p, "Double-press and hold: all up. Long press: pick a preset (press again to step), loads after 1 s.");
+#ifndef FLAVOR_DOWN // the DOWN module has no client authorisation
     addInfo(p, "Client ID", [](char *b, size_t n) { snprintf(b, n, "%s", g_prefs.clientId); });
     addButton(p, "New client ID", [] {
         confirm("New client ID?", "The manifold may need to authorise this controller again.", "Change", [] {
@@ -705,11 +879,14 @@ static void buildController()
             sendSimple(Cmd::Reconnect);
         });
     });
+#endif
 }
 
 static void buildAbout()
 {
     Page *p = makePage("About");
+    addInfo(p, "Manifold type", [](char *b, size_t n) { snprintf(b, n, "%s", MANIFOLD_TYPE); });
+#ifndef FLAVOR_DOWN
     addInfo(p, "Serial", [](char *b, size_t n) { snprintf(b, n, "%s", g_snap.state.identityValid ? g_snap.state.serial : "--"); });
     addInfo(p, "MAC suffix", [](char *b, size_t n) { snprintf(b, n, "%s", g_snap.state.identityValid ? g_snap.state.macSuffix : "--"); });
     addInfo(p, "ECU firmware", [](char *b, size_t n) { snprintf(b, n, "%s", g_snap.state.versionsValid ? g_snap.state.ecuVersion : "--"); });
@@ -719,6 +896,7 @@ static void buildAbout()
     });
     addInfo(p, "Display firmware", [](char *b, size_t n) { snprintf(b, n, "%s", g_snap.state.versionsValid ? g_snap.state.displayVersion : "--"); });
     addInfo(p, "Display API", [](char *b, size_t n) { snprintf(b, n, "%s", g_snap.state.versionsValid ? g_snap.state.displayApiVersion : "--"); });
+#endif
     addInfo(p, "Controller battery", [](char *b, size_t n) {
         int pct = boardBatteryPercent();
         if (pct < 0) snprintf(b, n, "--"); else snprintf(b, n, "%d%%%s", pct, boardCharging() ? " (charging)" : "");
@@ -726,7 +904,7 @@ static void buildAbout()
     addBlock(p, [](char *b, size_t n) {
         snprintf(b, n, "%s", g_snap.simulated ? "SIMULATOR BUILD: not connected to a real manifold."
                                               : "baggd wireless controller. Unofficial: not affiliated with or endorsed by "
-                                                "Air Lift Company. Use at your own risk.");
+                                                NOT_AFFILIATED ". Use at your own risk.");
     });
 }
 
@@ -868,6 +1046,21 @@ void settingsCreate(lv_obj_t *parent)
     lv_obj_set_style_pad_row(menu, 4, 0);
     lv_obj_set_scroll_dir(menu, LV_DIR_VER);
 
+    struct Entry
+    {
+        const char *icon;
+        int page;
+    };
+#ifdef FLAVOR_DOWN
+    buildDownManifold();
+    buildDownDiagnostics();
+    buildManifoldLink();
+    buildGamepads();
+    buildController();
+    buildAbout();
+    static const Entry entries[] = {{LV_SYMBOL_SETTINGS, 0}, {LV_SYMBOL_WARNING, 1}, {SYMBOL_LINK, 2},
+                                    {LV_SYMBOL_KEYBOARD, 3}, {LV_SYMBOL_HOME, 4},    {LV_SYMBOL_LIST, 5}};
+#else
     buildOperation();
     buildDisplay();
     buildCompressor();
@@ -878,16 +1071,11 @@ void settingsCreate(lv_obj_t *parent)
     buildGamepads();
     buildController();
     buildAbout();
-
-    struct Entry
-    {
-        const char *icon;
-        int page;
-    };
     static const Entry entries[] = {
         {LV_SYMBOL_SHUFFLE, 0}, {LV_SYMBOL_IMAGE, 1}, {LV_SYMBOL_CHARGE, 2}, {LV_SYMBOL_SETTINGS, 3},
         {LV_SYMBOL_EDIT, 4},    {LV_SYMBOL_WARNING, 5}, {SYMBOL_LINK, 6}, {LV_SYMBOL_KEYBOARD, 7},
         {LV_SYMBOL_HOME, 8},    {LV_SYMBOL_LIST, 9}};
+#endif
     for (const Entry &e : entries)
     {
         Page *pg = pages[e.page];

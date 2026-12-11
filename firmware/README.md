@@ -1,6 +1,8 @@
 # baggd controller (Waveshare ESP32-S3-Touch-LCD-2.8)
 
-A handheld wireless controller for **Air Lift Performance 3P / 3H** manifolds. It is modelled on
+A handheld wireless controller for **Air Lift Performance 3P / 3H** manifolds, and (as a separate
+build, see [Flavors](#flavors-3p-and-down)) for manifolds built on the **DOWN** BLE module, such as
+Airtekk. It is modelled on
 the [OAS-Man Wireless_Controller](https://github.com/gopro2027/ArduinoAirSuspensionController/tree/main/Wireless_Controller),
 but talks to the Air Lift manifold over BLE. The protocol code lives in `lib/mlink` (C++) and
 [`../packages/baggd-ble`](../packages/baggd-ble) (TypeScript).
@@ -86,8 +88,9 @@ Use [PlatformIO](https://platformio.org/). Always name the env.
 | `controller_ws2p8_sim` | Same UI with a built-in simulated manifold, for trying it on the bench with no car |
 | `controller_devkit` | Headless build for a plain ESP32 DevKit, see [ESP32 DevKit (headless)](#esp32-devkit-headless) |
 | `controller_devkit_sim` | The DevKit build with the simulated manifold |
-| `native` | Host unit tests for `lib/mlink` (protocol, session, calibration wizard, gamepad mapping) |
-| `ui_preview` | Host program that renders the UI offscreen and writes screenshots |
+| `ws2p8_down`, `ws2p8_down_sim`, `devkit_down`, `devkit_down_sim` | The same four builds for DOWN manifolds |
+| `native` | Host unit tests for `lib/mlink` and `lib/down` (protocol, session, calibration wizard, gamepad mapping) |
+| `ui_preview`, `ui_preview_down` | Host program that renders the UI offscreen and writes screenshots |
 
 ```bash
 pio run -e controller_ws2p8 -t upload
@@ -264,25 +267,68 @@ The serial log (115200 baud) shows the plug-in count, the link state and control
   (the LED goes solid right away) and its sticks reach the valve mapper.
 - Not yet tested: classic pads other than the DualSense, BLE pads, and more than one pad at once.
 
+## Flavors: 3P and DOWN
+
+One firmware image speaks one manifold protocol. Builds are 3P unless they define `FLAVOR_DOWN`:
+
+| Build flag | Manifold | Protocol code |
+|---|---|---|
+| (none) | Air Lift Performance 3P / 3H | `lib/mlink` |
+| `-D FLAVOR_DOWN` | manifolds built on the "DOWN" BLE module, sold under the Airtekk name among others | `lib/down` |
+
+The `*_down` envs add `-D FLAVOR_DOWN`; every other env is 3P. Each flavor remembers its own
+paired manifold, so switching builds never dials the other kind.
+
+> **DOWN is untested on real hardware.** It is written from the module's documented behaviour and
+> checked only against the simulator and the unit tests. Not affiliated with or endorsed by
+> Airtekk or the module's maker. The settings bits (ignition, presets enabled, drop on ignition
+> off) may turn out to be inverted on a real module.
+
+| DOWN manifold settings | DOWN diagnostics |
+|---|---|
+| ![](docs/screenshots/down_manifold.png) | ![](docs/screenshots/down_diagnostics.png) |
+
+What the DOWN build does:
+
+| | 3P | DOWN |
+|---|---|---|
+| Finds the manifold by | MLDP service UUID | advertised name `DOWN`, or service data `FFE1` |
+| Link | one MLDP characteristic | notify `FFF1`, write `FFF2` (with response, one frame per write) |
+| Authorisation | client ID, pairing mode | none |
+| Live data | pressures, heights, tank, faults, accelerometer | pressure per corner and tank (whole psi) |
+| Manual control | corner bits, sent every 250 ms | one command per corner or axle, repeated every 200 ms while held |
+| Presets | 5 height + 5 pressure | 5 pressure presets, read from the module; apply has a 3 s cooldown |
+| Calibration | wizard | none (saving a preset stores the current pressures) |
+| Extra | settings records, compressor | lie down now, ignition-on preset, presets enabled, drop on ignition off, PIN |
+
+DOWN wire format, in short: every frame is a header byte, its payload and a checksum (the sum of the
+earlier bytes, modulo 256). The header sets the length: `02` commands (4 bytes), `04` settings
+write (6), `06` telemetry (8), `84` settings record (6), `85` slot record (7; slots 1-5 are
+presets, slot 6 the PIN). On connect the controller only reads (PIN state, settings, the five
+presets); it writes to the module only when you save a preset, change a DOWN setting or set the
+PIN.
+
 ## Layout
 
 ```
 lib/mlink/        portable C++: protocol, session (keep-alive, requests), calibration wizard, simulator,
-                 gamepad mapper and manual-control arbiter
+                 gamepad mapper and manual-control arbiter (3P flavor)
+lib/down/        portable C++: DOWN-module protocol, session and simulator (DOWN flavor)
 lib/ws2p8/       Waveshare board driver (from OAS-Man device_libs/ws2p8)
 src/board/       power key, backlight, battery
-src/link/        BTstack MLDP link, simulator link, BLE task (owns the session)
+src/link/        BTstack link (GATT profile per flavor), simulator link, BLE task (owns the session)
 src/gamepad/     Bluepad32 glue: paired-pad list, pairing, relay into the session
 src/app/         bridge (UI <-> BLE task snapshots and commands), NVS prefs
 src/ui/          LVGL UI: home, presets, settings, calibration overlay
 src/devkit/      headless DevKit main: plug-in counter, status LED (replaces src/main.cpp, ui/, board/)
 test/test_mlink/  Unity tests; vectors.h is generated from baggd-ble by tools/gen_vectors.ts
+test/test_down/   Unity tests for lib/down
 tools/           vector generator, UI preview, native static-link script
 ```
 
 Threading:
 - LVGL runs only on the Arduino loop task.
-- The BLE task owns `mlink::Session` and `mlink::CalibrationWizard`, and polls the gamepads
+- The BLE task owns `mlink::Session` and `mlink::CalibrationWizard` (or `down::Session`), and polls the gamepads
   (`BP32.update()`), so pad input and touch input reach the session on one thread.
 - BTstack runs its own loop on the main task. Every BTstack call is posted to it with
   `btstack_run_loop_execute_on_main_thread`, and results come back through queues.

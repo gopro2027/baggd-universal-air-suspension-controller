@@ -288,6 +288,39 @@ int main(int argc, char **argv)
     tap("Settings");
     run(300);
     shot("settings_menu");
+#ifdef FLAVOR_DOWN
+    // DOWN flavor: its own manifold page instead of the 3P settings and calibration.
+    settingsPage("Diagnostics", "settings_diagnostics");
+    settingsPage("Manifold", "settings_manifold");
+    settingsPage("Controller", "settings_controller");
+    settingsPage("About", "settings_about");
+    tap("DOWN manifold");
+    run(1500);
+    shot("down_manifold");
+    lv_obj_t *sw = find("Preset 5") ? lv_obj_get_child(lv_obj_get_parent(find("Preset 5")), 1) : nullptr;
+    if (sw)
+    {
+        lv_obj_scroll_to_view_recursive(sw, LV_ANIM_OFF);
+        run(50);
+        pressAt(centerOf(sw), 80); // disable preset 5 (settings write + read back)
+        run(1500);
+        shot("down_preset5_off");
+    }
+    lv_obj_scroll_to_y(lv_obj_get_parent(lv_obj_get_parent(find("Clear PIN"))), 600, LV_ANIM_OFF);
+    run(200);
+    shot("down_manifold_pin");
+    tap("Lie down now");
+    run(300);
+    shot("down_lie_down_confirm");
+    tap("Lower", 0);
+    run(3000);
+    tap(LV_SYMBOL_LEFT);
+    tap("Home");
+    run(500);
+    shot("home_final");
+    printf("done\n");
+    return 0;
+#endif
     settingsPage("Operation", "settings_operation");
     settingsPage("Manifold display", "settings_display");
     settingsPage("Compressor", "settings_compressor");

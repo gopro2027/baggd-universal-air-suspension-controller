@@ -1,7 +1,17 @@
-// In-process simulated manifold (controller_ws2p8_sim): the full UI works with no hardware.
+// In-process simulated manifold (*_sim envs): the full UI works with no hardware. Simulates the
+// manifold of the build flavor (3P ECU, or the DOWN module).
 #include "link.h"
 
+
+#ifdef FLAVOR_DOWN
+#include "down_simulator.h"
+using SimManifold = down::Simulator;
+using SimOptions = down::SimulatorOptions;
+#else
 #include "mlink_simulator.h"
+using SimManifold = mlink::Simulator;
+using SimOptions = mlink::SimulatorOptions;
+#endif
 
 #include <vector>
 
@@ -61,13 +71,13 @@ public:
     bool simulated() const override { return true; }
 
 private:
-    static mlink::SimulatorOptions options()
+    static SimOptions options()
     {
-        mlink::SimulatorOptions o;
+        SimOptions o;
         return o;
     }
 
-    mlink::Simulator sim_;
+    SimManifold sim_;
     std::vector<uint8_t> rx_;
     bool connected_ = false;
     uint32_t connectAt_ = 0;

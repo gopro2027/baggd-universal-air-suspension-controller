@@ -70,7 +70,7 @@ public:
     static constexpr int SOURCE_TOUCH = 0; // gamepad slot n uses SOURCE_GAMEPAD0 + n
     static constexpr int SOURCE_GAMEPAD0 = 1;
 
-    explicit ManualArbiter(Session &session) : s_(session) {}
+    explicit ManualArbiter(ManualTarget &session) : s_(session) {}
 
     /** Replace a source's request. fullSpeed = FULL_UP/FULL_DOWN (touch long press). */
     void set(int source, uint8_t upMask, uint8_t downMask, bool fullSpeed = false);
@@ -90,7 +90,7 @@ public:
 private:
     static bool valid(int source) { return source >= 0 && source < MAX_SOURCES; }
 
-    Session &s_;
+    ManualTarget &s_;
     uint8_t up_[MAX_SOURCES] = {};
     uint8_t down_[MAX_SOURCES] = {};
     bool full_[MAX_SOURCES] = {};

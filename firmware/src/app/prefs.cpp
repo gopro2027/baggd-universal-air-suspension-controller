@@ -1,11 +1,18 @@
 #include "prefs.h"
 
+
 #include <Preferences.h>
 #include <esp_random.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
 
 static Preferences nvs;
+// Each flavor remembers its own manifold, so a 3P address is never dialled by a DOWN build.
+#ifdef FLAVOR_DOWN
+static const char *const MAC_KEY = "mac_down";
+#else
+static const char *const MAC_KEY = "mac";
+#endif
 static ControllerPrefs cache;
 static SemaphoreHandle_t lock;
 
@@ -38,7 +45,7 @@ void prefsBegin()
         makeClientId(cache.clientId);
         nvs.putString("clientid", cache.clientId);
     }
-    strlcpy(cache.manifoldMac, nvs.getString("mac", "").c_str(), sizeof(cache.manifoldMac));
+    strlcpy(cache.manifoldMac, nvs.getString(MAC_KEY, "").c_str(), sizeof(cache.manifoldMac));
 }
 
 ControllerPrefs prefsGet()
@@ -85,7 +92,7 @@ void prefsSetManifoldMac(const char *mac)
 {
     update([&] {
         strlcpy(cache.manifoldMac, mac ? mac : "", sizeof(cache.manifoldMac));
-        nvs.putString("mac", cache.manifoldMac);
+        nvs.putString(MAC_KEY, cache.manifoldMac);
     });
 }
 void prefsRegenerateClientId()
