@@ -3,7 +3,7 @@
 // all open valves in one direction, so the direction already running wins and an opposite request
 // waits (a pad) or is refused (a touch button, which then doesn't light up).
 //
-// A controller maps like the baggd Stick's (baggd-ble GamepadMapper). Safety rules on top:
+// A controller maps like the baggd Buddy's (baggd-ble GamepadMapper). Safety rules on top:
 // - a pad does nothing until it has been seen at rest, after connecting and after the app
 //   comes back from the background, so a stale "held" state can never open a valve;
 // - leaving the app, or the browser tab losing focus, releases every source;
@@ -151,7 +151,7 @@ export function useManualControl(sus: Suspension, state: ManifoldState) {
       const o = p.mapper.update(s);
       if (o.armToggled) note(`${p.name}: ${p.mapper.armed ? 'armed' : 'disarmed (L1 + R1 to arm)'}`);
       if (o.disconnect) {
-        // The Stick drops the pad here; an app can't, so the pad just waits until it is at rest.
+        // baggd Buddy drops the pad here; an app can't, so the pad just waits until it is at rest.
         p.waitingForRest = true;
       }
       const go = readyRef.current;

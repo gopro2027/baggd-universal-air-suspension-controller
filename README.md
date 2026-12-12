@@ -18,7 +18,7 @@ Open-source controllers for air suspension manifolds over Bluetooth Low Energy. 
 
 | Folder | What |
 |---|---|
-| [`firmware/`](firmware) | ESP32 firmware (PlatformIO). Handheld touch controller for the Waveshare ESP32-S3-Touch-LCD-2.8 and the headless **baggd Stick** (ESP32 DevKit), both with game-controller support. |
+| [`firmware/`](firmware) | ESP32 firmware (PlatformIO). Handheld touch controller for the Waveshare ESP32-S3-Touch-LCD-2.8 and the headless **baggd Buddy** (ESP32 DevKit), both with game-controller support. |
 | [`app/`](app) | The baggd app for iOS, Android and the web (Expo / React Native). The web build is deployed to GitHub Pages at [app.baggd.co](https://app.baggd.co). |
 | [`packages/baggd-ble/`](packages/baggd-ble) | Dependency-free TypeScript BLE client (3P and DOWN) for Web Bluetooth and React Native. |
 
@@ -49,12 +49,12 @@ npm test
 ```bash
 cd firmware
 pio run -e controller_ws2p8 -t upload   # 2.8" touch controller
-pio run -e controller_devkit -t upload  # baggd Stick
+pio run -e controller_devkit -t upload  # baggd Buddy
 pio test -e native                      # host unit tests
 ```
 
 See [`firmware/README.md`](firmware/README.md) and
-[`firmware/docs/baggd-stick.md`](firmware/docs/baggd-stick.md) for details.
+[`firmware/docs/baggd-buddy.md`](firmware/docs/baggd-buddy.md) for details.
 
 ## License
 

@@ -218,8 +218,8 @@ connected. Tap a pad to:
 ## ESP32 DevKit (headless)
 
 The same controller firmware, minus the screen, for a plain ESP32 DevKit (WROOM or WROVER, 4 MB
-flash). It's meant to stay plugged into USB power in the car. This is the **baggd Stick**; its
-customer-facing manual is [docs/baggd-stick.md](docs/baggd-stick.md).
+flash). It's meant to stay plugged into USB power in the car. This is the **baggd Buddy**; its
+customer-facing manual is [docs/baggd-buddy.md](docs/baggd-buddy.md).
 
 - **Pads:** the classic ESP32 has Classic Bluetooth as well as BLE, so Bluepad32 also accepts
   classic pads (PS3/PS4/PS5, Switch Pro, Wii, 8BitDo) alongside the BLE ones listed above.

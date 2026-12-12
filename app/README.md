@@ -26,7 +26,7 @@ TypeScript source (`"baggd-ble": "file:../packages/baggd-ble"`; Metro watches th
   another is lowered, and valves close when you let go, when the app goes to the background, or
   when the page loses focus.
 - **Game controller:** a pad paired with the phone (or connected to the computer, on the web)
-  drives the valves and recalls presets with the same layout as the baggd Stick: left stick for
+  drives the valves and recalls presets with the same layout as the baggd Buddy: left stick for
   the front and the left side, right stick for the rear and the right side, B + left stick for
   one-stick pads, L1 + R1 to arm or disarm, R2 + D-pad or R2 + Y for presets. Pad and touch
   requests are merged, so the direction already moving wins. A pad does nothing until it has been

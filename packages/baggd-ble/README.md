@@ -20,7 +20,7 @@ Company or any DOWN/Airtekk vendor.
 | `src/client.ts` | 3P `ManifoldClient`: authorisation, the 250 ms keep-alive/control loop, request/response with retries, live state |
 | `src/down/protocol.ts` | DOWN: frames, builders, decoders, settings record, `FrameParser` (exported as `down`) |
 | `src/down/session.ts` | DOWN `DownSession`: start-up reads, 100 ms jog repeat, presets with cooldown, saves with read-back. Time is passed in, so it is testable |
-| `src/gamepad.ts` | `GamepadMapper` (pad buttons and sticks to corners, the Stick's layout) and `ManualArbiter` (merges touch and pads into one manual request). Port of the firmware's `mlink_gamepad` |
+| `src/gamepad.ts` | `GamepadMapper` (pad buttons and sticks to corners, baggd Buddy's layout) and `ManualArbiter` (merges touch and pads into one manual request). Port of the firmware's `mlink_gamepad` |
 | `src/down/client.ts` | `DownClient`: a `DownSession` on real timers behind the `SuspensionClient` interface |
 | `src/transports/webBluetooth.ts` | Transport for Chrome/Edge (desktop and Android); one chooser lists both brands |
 | `src/transports/bleManager.ts` | Transport for React Native via `react-native-ble-manager` (scan + connect) |

@@ -1,6 +1,6 @@
 // Gamepad -> manual valve control, shared by every app. TypeScript port of
 // firmware/lib/mlink/src/mlink_gamepad.*, so a controller behaves the same on the phone as on the
-// baggd Stick.
+// baggd Buddy.
 //
 // GamepadMapper turns one pad's buttons and sticks into corners to raise or lower (OAS-Man's
 // layout). ManualArbiter merges every source (touch buttons, each pad) into the client's single
