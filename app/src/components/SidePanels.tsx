@@ -15,14 +15,20 @@ const MODE_NAMES: Record<number, string> = Object.fromEntries(
 const onOff = (v: boolean | number | undefined) => (v === undefined ? '–' : v ? 'on' : 'off');
 
 export function TankPanel({ state, units, showOutputs }: { state: ManifoldState; units: Units; showOutputs: boolean }) {
+  // Index 4 of the pressure sensor faults is the tank sensor.
+  const fault = !!state.faults?.pressureSensor[4];
   return (
     <Panel label="Tank">
       <H2 style={styles.title}>Tank</H2>
-      <View style={styles.tank}>
-        <T style={s.big}>{formatPressure(state.analog?.tank, units)}</T>
-        <T style={s.unit}>{units}</T>
-      </View>
-      <Meter value={(state.analog?.tank ?? 0) / 10} max={200} />
+      {fault ? (
+        <T style={styles.sensorFault}>sensor fault</T>
+      ) : (
+        <View style={styles.tank}>
+          <T style={s.big}>{formatPressure(state.analog?.tank, units)}</T>
+          <T style={s.unit}>{units}</T>
+        </View>
+      )}
+      <Meter value={fault ? 0 : (state.analog?.tank ?? 0) / 10} max={200} />
       {showOutputs ? (
         <KV
           rows={[
@@ -152,6 +158,7 @@ function Faults({ faults }: { faults: EcuFaults | null }) {
 const styles = StyleSheet.create({
   title: { marginBottom: 10 },
   tank: { flexDirection: 'row', alignItems: 'baseline', gap: 6, marginBottom: 10 },
+  sensorFault: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: colors.error, marginBottom: 10 },
   ok: { marginTop: 12, color: colors.up, fontSize: 14 },
   faults: { marginTop: 12, gap: 4 },
   fault: {

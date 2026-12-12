@@ -83,6 +83,8 @@ function RidePanel({
   const { startHold, endHold } = manual;
 
   const target = pressureMode ? state.targetPressure : state.targetHeight;
+  // The manifold flags pressure sensors it considers faulty; their readings are noise.
+  const pressureFaults = state.faults?.pressureSensor;
   const tag =
     sus.brand === 'down'
       ? state.down?.gear
@@ -99,6 +101,7 @@ function RidePanel({
         key={c.id}
         corner={c}
         pressure={state.pressure?.[c.id]}
+        pressureFault={!!pressureFaults?.[c.id]}
         height={state.height?.[c.id]}
         target={target?.[c.id]}
         pressureMode={pressureMode}
@@ -185,6 +188,7 @@ function RidePanel({
 interface CornerProps {
   corner: (typeof CORNERS)[number];
   pressure?: number;
+  pressureFault: boolean;
   height?: number;
   target?: number;
   pressureMode: boolean;
@@ -196,8 +200,8 @@ interface CornerProps {
   onEnd: () => void;
 }
 
-function CornerCard({ corner, pressure, height, target, pressureMode, showHeight, units, narrow, disabled, onStart, onEnd }: CornerProps) {
-  const level = pressureMode ? (pressure ?? 0) / 1500 : (height ?? 0) / 1000;
+function CornerCard({ corner, pressure, pressureFault, height, target, pressureMode, showHeight, units, narrow, disabled, onStart, onEnd }: CornerProps) {
+  const level = pressureMode ? (pressureFault ? 0 : (pressure ?? 0) / 1500) : (height ?? 0) / 1000;
   const targetLevel = target === undefined ? null : pressureMode ? target / 1500 : target / 1000;
   return (
     <View style={styles.corner}>
@@ -207,10 +211,14 @@ function CornerCard({ corner, pressure, height, target, pressureMode, showHeight
       </View>
       <View style={styles.cornerBody}>
         <View style={styles.readout}>
-          <View style={styles.readoutTop}>
-            <T style={[s.big, narrow && styles.bigNarrow]}>{formatPressure(pressure, units)}</T>
-            <T style={s.unit}>{units}</T>
-          </View>
+          {pressureFault ? (
+            <T style={styles.sensorFault}>sensor fault</T>
+          ) : (
+            <View style={styles.readoutTop}>
+              <T style={[s.big, narrow && styles.bigNarrow]}>{formatPressure(pressure, units)}</T>
+              <T style={s.unit}>{units}</T>
+            </View>
+          )}
           {showHeight ? <Muted style={styles.sub}>height {heightPct(height)}</Muted> : null}
         </View>
         <View style={styles.bar} role="img" aria-label={`${corner.name} ${pressureMode ? 'pressure' : 'height'} level`}>
@@ -265,6 +273,7 @@ const styles = StyleSheet.create({
   readout: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 4 },
   readoutTop: { flexDirection: 'row', alignItems: 'baseline', flexWrap: 'wrap', gap: 6 },
   bigNarrow: { fontSize: 30, lineHeight: 34 },
+  sensorFault: { fontSize: 16, lineHeight: 22, fontWeight: '600', color: colors.error },
   sub: { fontSize: 13, lineHeight: 18, fontVariant: ['tabular-nums'] },
   bar: { width: 14, minHeight: 96, backgroundColor: colors.well, borderRadius: 7, overflow: 'hidden' },
   barFill: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.accent },
