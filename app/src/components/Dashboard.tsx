@@ -62,7 +62,7 @@ export function Dashboard({ sus, state, units, mounted }: { sus: Suspension; sta
 
 // ------------------------------------------------------------------------------------------------
 
-function RidePanel({
+export function RidePanel({
   sus,
   manual,
   state,

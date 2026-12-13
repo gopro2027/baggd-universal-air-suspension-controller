@@ -407,3 +407,69 @@ test('client: no telemetry means start() fails', async () => {
   assert.equal(await client.start(), false);
   assert.equal(client.state.connected, false);
 });
+
+// ---------------------------------------------------------------- mixed directions (dances)
+
+test('mixed: up and down corners together, repeating, then released', () => {
+  const h = connected();
+  const before = h.session.state.pressure!.slice();
+  const start = h.written.length;
+  // Sway: left side up, right side down.
+  assert.equal(h.session.manualMixed((1 << LF) | (1 << LR), (1 << RF) | (1 << RR)), true);
+  h.run(1000);
+  for (const [t, up] of [
+    [Target.LF, true],
+    [Target.LR, true],
+    [Target.RF, false],
+    [Target.RR, false],
+  ] as const) {
+    const n = h.countFrame(buildJog(t, up), start);
+    assert.ok(n >= 10 && n <= 11, `target ${t}: ${n}`);
+  }
+  const p = h.session.state.pressure!;
+  assert.ok(p[LF] > before[LF] && p[LR] > before[LR], 'left rose');
+  assert.ok(p[RF] < before[RF] && p[RR] < before[RR], 'right fell');
+
+  h.session.manualMixed(0, 0);
+  const after = h.written.length;
+  h.run(1000);
+  assert.equal(h.written.length, after, 'nothing is sent once released');
+});
+
+test('mixed: whole axles use the pair code', () => {
+  const h = connected();
+  const start = h.written.length;
+  assert.equal(h.session.manualMixed(CORNER_MASK_FRONT, CORNER_MASK_REAR), true);
+  h.run(250);
+  assert.ok(h.countFrame(buildJog(Target.FRONT, true), start) >= 2);
+  assert.ok(h.countFrame(buildJog(Target.REAR, false), start) >= 2);
+  assert.equal(h.countFrame(buildJog(Target.LF, true), start), 0);
+  h.session.releaseAll();
+});
+
+test('mixed: refused on overlap, while a manual hold runs, and blocks manual()', () => {
+  const h = connected();
+  assert.equal(h.session.manualMixed(1 << LF, 1 << LF), false);
+  assert.equal(h.session.manual(1 << RF, Direction.UP), true);
+  assert.equal(h.session.manualMixed(1 << LF, 0), false);
+  h.session.releaseAll();
+  assert.equal(h.session.manualMixed(1 << LF, 0), true);
+  assert.equal(h.session.manual(1 << RF, Direction.UP), false);
+  // releaseAll / stopManual clear the mixed set too
+  h.session.releaseAll();
+  assert.deepEqual(h.session.mixed, { up: 0, down: 0 });
+  assert.equal(h.session.manual(1 << RF, Direction.UP), true);
+  h.session.releaseAll();
+});
+
+test('mixed: a preset recall releases it', () => {
+  const h = connected();
+  assert.equal(h.session.manualMixed(CORNER_MASK_ALL, 0), true);
+  h.run(3500);
+  const gear = h.session.state.presets.findIndex((p) => p !== null);
+  if (gear >= 0) {
+    assert.equal(h.session.recallPreset(gear), true);
+    assert.deepEqual(h.session.mixed, { up: 0, down: 0 });
+  }
+  h.session.releaseAll();
+});

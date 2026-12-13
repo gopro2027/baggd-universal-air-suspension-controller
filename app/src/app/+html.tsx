@@ -5,10 +5,10 @@ import { ScrollViewStyleReset, useServerDocumentContext } from 'expo-router/html
 
 const css = `
 :root { color-scheme: dark; }
-html, body { background: #0e1116; color: #e8edf3; margin: 0; }
+html, body { background: #0b0b0d; color: #f3f3f5; margin: 0; }
 body { font: 15px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
 button:focus-visible, input:focus-visible, [role='button']:focus-visible, [role='radio']:focus-visible, [role='switch']:focus-visible {
-  outline: 2px solid #3fb6ff; outline-offset: 2px;
+  outline: 2px solid #ff453a; outline-offset: 2px;
 }
 `;
 
@@ -20,7 +20,7 @@ export default function Root({ children }: PropsWithChildren) {
         <meta charSet="utf-8" />
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
-        <meta name="theme-color" content="#0e1116" />
+        <meta name="theme-color" content="#0b0b0d" />
         <meta
           name="description"
           content="Bluetooth controller for Air Lift Performance 3P/3H and DOWN air suspension manifolds."

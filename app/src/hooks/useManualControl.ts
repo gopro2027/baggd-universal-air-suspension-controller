@@ -64,6 +64,9 @@ export function useManualControl(sus: Suspension, state: ManifoldState) {
   const ready = state.haveControl;
   const readyRef = useRef(ready);
   readyRef.current = ready;
+  // True while a dance or phone preset is driving the valves (see useAutomation): touch and pads
+  // are ignored so they can't fight it.
+  const blocked = useRef(false);
 
   const viewKey = useRef('');
   const publishViews = useCallback(() => {
@@ -97,7 +100,7 @@ export function useManualControl(sus: Suspension, state: ManifoldState) {
   /** A touch button went down. False if refused (no client, or the other direction is running). */
   const startHold = useCallback(
     (id: string, corners: readonly number[], dir: number) => {
-      if (!client.current) return false;
+      if (!client.current || blocked.current) return false;
       for (const h of holds.current.values()) if (isUp(h.dir) !== isUp(dir)) return false;
       if (arbiter.conflicts(isUp(dir))) return false;
       holds.current.set(id, { corners, dir });
@@ -154,7 +157,7 @@ export function useManualControl(sus: Suspension, state: ManifoldState) {
         // baggd Buddy drops the pad here; an app can't, so the pad just waits until it is at rest.
         p.waitingForRest = true;
       }
-      const go = readyRef.current;
+      const go = readyRef.current && !blocked.current;
       p.up = go ? o.upMask : 0;
       p.down = go ? o.downMask : 0;
       arbiter.set(p.slot, p.up, p.down);
@@ -246,7 +249,23 @@ export function useManualControl(sus: Suspension, state: ManifoldState) {
     [arbiter],
   );
 
-  return { startHold, endHold, pads: padViews, padSupport };
+  /** Block (or unblock) touch and pads while an automated run drives the valves. */
+  const setBlocked = useCallback(
+    (on: boolean) => {
+      if (blocked.current === on) return;
+      blocked.current = on;
+      if (on) releaseAll();
+    },
+    [releaseAll],
+  );
+
+  /** Corners the touch buttons and pads have open right now, for the dance recorder. */
+  const open = useCallback(() => {
+    const o = arbiter.open;
+    return isUp(o.direction) ? { up: o.mask, down: 0 } : { up: 0, down: o.mask };
+  }, [arbiter]);
+
+  return { startHold, endHold, pads: padViews, padSupport, setBlocked, open };
 }
 
 export type ManualControl = ReturnType<typeof useManualControl>;

@@ -125,6 +125,18 @@ export class DownClient implements SuspensionClient {
     this.sync();
   }
 
+  /**
+   * Jog some corners up and others down at the same time (bit masks, LF RF LR RR = bits 0-3)
+   * until called again or stopManual(). (0, 0) releases. Used by dances and phone presets; the
+   * touch buttons and game controllers keep using startManual().
+   */
+  async moveMixed(upMask: number, downMask: number): Promise<boolean> {
+    this.session.tick(Date.now());
+    const ok = this.session.manualMixed(upMask, downMask);
+    this.sync();
+    return ok;
+  }
+
   /** Apply gear preset 0-4. False for an unknown gear or within 3 s of the last recall. */
   async recallPreset(preset: number): Promise<boolean> {
     this.session.tick(Date.now());
