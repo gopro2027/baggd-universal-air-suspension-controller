@@ -19,28 +19,37 @@ export function webBluetoothAvailable(): boolean {
 export async function connectWebBluetooth(
   onDisconnect?: () => void,
   brands: readonly Brand[] = ['3p', 'down'],
+  showAllDevices = true,
 ): Promise<ConnectedTransport> {
   const nav = navigator as any;
   if (!nav.bluetooth) throw new Error('Web Bluetooth is not available in this browser');
 
-  const filters: object[] = [];
-  if (brands.includes('3p')) filters.push({ services: [PROFILES['3p'].service] });
-  if (brands.includes('down')) filters.push({ name: DOWN_ADV_NAME });
   const optionalServices = brands.map((b) => PROFILES[b].service);
 
   let device: any;
-  if (brands.includes('down')) {
-    try {
-      device = await nav.bluetooth.requestDevice({
-        filters: [...filters, { serviceData: [{ service: DOWN_ADV_SERVICE_DATA_UUID }] }],
-        optionalServices,
-      });
-    } catch (e) {
-      // Older browsers reject serviceData filters with a TypeError; retry without.
-      if (!(e instanceof TypeError)) throw e;
+  if (showAllDevices) {
+    // iOS (Bluefy) — and some Android builds — don't match service, name or serviceData filters
+    // for these manifolds, so a filtered chooser comes up empty. Listing every device always
+    // works; the manifold is identified by the services it exposes after connecting (below).
+    // optionalServices must still be given so those services are reachable post-connect.
+    device = await nav.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices });
+  } else {
+    const filters: object[] = [];
+    if (brands.includes('3p')) filters.push({ services: [PROFILES['3p'].service] });
+    if (brands.includes('down')) filters.push({ name: DOWN_ADV_NAME });
+    if (brands.includes('down')) {
+      try {
+        device = await nav.bluetooth.requestDevice({
+          filters: [...filters, { serviceData: [{ service: DOWN_ADV_SERVICE_DATA_UUID }] }],
+          optionalServices,
+        });
+      } catch (e) {
+        // Older browsers reject serviceData filters with a TypeError; retry without.
+        if (!(e instanceof TypeError)) throw e;
+      }
     }
+    if (!device) device = await nav.bluetooth.requestDevice({ filters, optionalServices });
   }
-  if (!device) device = await nav.bluetooth.requestDevice({ filters, optionalServices });
 
   if (onDisconnect) device.addEventListener('gattserverdisconnected', onDisconnect);
   const server = await device.gatt.connect();
