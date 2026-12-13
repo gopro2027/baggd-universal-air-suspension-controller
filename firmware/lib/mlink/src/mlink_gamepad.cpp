@@ -125,8 +125,9 @@ bool ManualArbiter::conflicts(bool up) const
     return direction::isUp(cur) != up;
 }
 
-void ManualArbiter::apply()
+void ManualArbiter::apply(uint32_t nowMs)
 {
+    now_ = nowMs;
     uint8_t ups = 0, downs = 0;
     bool fullUp = false, fullDown = false;
     if (!locked_)
@@ -151,6 +152,19 @@ void ManualArbiter::apply()
     else
         wantUp = ups != 0; // nothing running: raising wins a simultaneous tie
     uint8_t mask = wantUp ? ups : downs;
+    if (mask == 0)
+        holding_ = false;
+    else
+    {
+        if (!holding_ || holdUp_ != wantUp)
+        {
+            holding_ = true;
+            holdUp_ = wantUp;
+            holdStart_ = nowMs;
+        }
+        if (nowMs - holdStart_ >= HOLD_FULL_MS)
+            (wantUp ? fullUp : fullDown) = true;
+    }
     uint8_t dir = mask == 0 ? direction::NONE
                   : wantUp ? (fullUp ? direction::FULL_UP : direction::UP)
                            : (fullDown ? direction::FULL_DOWN : direction::DOWN);

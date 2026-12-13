@@ -169,8 +169,20 @@ export class ManualArbiter {
   static readonly SOURCE_TOUCH = 0;
   /** Pad slot n uses SOURCE_GAMEPAD0 + n. */
   static readonly SOURCE_GAMEPAD0 = 1;
+  /**
+   * A 3P manifold only gives a short bump of air for UP / DOWN. To keep the valves open while a
+   * button is held, the arbiter switches to FULL_UP / FULL_DOWN once a set has been held this
+   * long, whoever asked for it (touch or pad), so a quick tap is still a bump.
+   */
+  static readonly HOLD_FULL_MS = 150;
 
   private readonly target: ManualTargetRef;
+  private readonly holdFullMs: number;
+  private readonly now: () => number;
+  /** When the running set (in its current direction) was first opened, or -1 if none is open. */
+  private holdStart = -1;
+  private holdUp = false;
+  private holdTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly up = new Array<number>(ManualArbiter.MAX_SOURCES).fill(0);
   private readonly down = new Array<number>(ManualArbiter.MAX_SOURCES).fill(0);
   private readonly full = new Array<boolean>(ManualArbiter.MAX_SOURCES).fill(false);
@@ -178,8 +190,11 @@ export class ManualArbiter {
   private openMask = 0;
   private openDir: number = Direction.NONE;
 
-  constructor(target: ManualTargetRef) {
+  /** holdFullMs: hold time before switching to FULL_*; 0 or less never switches on its own. */
+  constructor(target: ManualTargetRef, opts: { holdFullMs?: number; now?: () => number } = {}) {
     this.target = target;
+    this.holdFullMs = opts.holdFullMs ?? ManualArbiter.HOLD_FULL_MS;
+    this.now = opts.now ?? Date.now;
   }
 
   /** Replace a source's request. fullSpeed = FULL_UP / FULL_DOWN. */
@@ -212,6 +227,15 @@ export class ManualArbiter {
   forget(): void {
     this.openMask = 0;
     this.openDir = Direction.NONE;
+    this.endHold();
+  }
+
+  private endHold(): void {
+    this.holdStart = -1;
+    if (this.holdTimer !== null) {
+      clearTimeout(this.holdTimer);
+      this.holdTimer = null;
+    }
   }
 
   /** Push the merged request to the client. Only the difference is sent. */
@@ -241,6 +265,26 @@ export class ManualArbiter {
     else if (curDir !== Direction.NONE && !isUp(curDir) && downs) wantUp = false;
     else wantUp = ups !== 0; // nothing running: raising wins a simultaneous tie
     const mask = wantUp ? ups : downs;
+
+    if (mask !== 0 && this.holdFullMs > 0) {
+      const now = this.now();
+      if (this.holdStart < 0 || this.holdUp !== wantUp) {
+        this.endHold();
+        this.holdStart = now;
+        this.holdUp = wantUp;
+      }
+      const left = this.holdStart + this.holdFullMs - now;
+      if (left <= 0) {
+        if (wantUp) fullUp = true;
+        else fullDown = true;
+      } else if (this.holdTimer === null) {
+        // Nothing else may call apply() while the button stays down, so come back on our own.
+        this.holdTimer = setTimeout(() => {
+          this.holdTimer = null;
+          this.apply();
+        }, left);
+      }
+    }
 
     if (mask === 0) {
       if (curMask) void client.stopManual(cornersOf(curMask));

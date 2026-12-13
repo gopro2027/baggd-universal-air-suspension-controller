@@ -8,6 +8,8 @@ import type { GamepadState } from '../src/gamepad.ts';
 import { DownClient } from '../src/down/client.ts';
 import { createDownSimulator } from '../src/down/simulator.ts';
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 const LF = 1 << 0;
 const RF = 1 << 1;
 const LR = 1 << 2;
@@ -161,6 +163,60 @@ test('arbiter only speeds up a running set and forgets on request', () => {
   assert.deepEqual(c.open, [1, 0, 0, 0]);
 });
 
+test('a held set turns FULL after HOLD_FULL_MS; a tap stays a bump', () => {
+  const c = new FakeClient();
+  let now = 1000;
+  const arb = new ManualArbiter(() => c, { now: () => now });
+  const HOLD = ManualArbiter.HOLD_FULL_MS;
+
+  // Tap: released before the hold time, only ever UP.
+  arb.set(0, LF, 0);
+  arb.apply();
+  assert.equal(c.direction, Direction.UP);
+  now += HOLD - 1;
+  arb.clear(0);
+  arb.apply();
+  assert.ok(!c.calls.some((x) => x.endsWith(` ${Direction.FULL_UP}`)));
+
+  // Hold: UP first, FULL_UP once held long enough, and adding a corner keeps FULL_UP.
+  arb.set(0, LF, 0);
+  arb.apply();
+  assert.equal(c.direction, Direction.UP);
+  now += HOLD;
+  arb.apply();
+  assert.equal(c.direction, Direction.FULL_UP);
+  arb.set(1, RF, 0);
+  arb.apply();
+  assert.deepEqual(c.open, [1, 1, 0, 0]);
+  assert.equal(c.direction, Direction.FULL_UP);
+
+  // Flipping to lowering starts the hold again: DOWN first, then FULL_DOWN.
+  arb.clearAll();
+  arb.set(0, 0, LR);
+  arb.apply();
+  assert.equal(c.direction, Direction.DOWN);
+  now += HOLD;
+  arb.apply();
+  assert.equal(c.direction, Direction.FULL_DOWN);
+  arb.clearAll();
+  arb.apply();
+  assert.equal(c.direction, Direction.NONE);
+});
+
+test('a held set turns FULL on its own, with no further apply()', async () => {
+  const c = new FakeClient();
+  const arb = new ManualArbiter(() => c, { holdFullMs: 30 });
+  arb.set(0, 0, RR);
+  arb.apply();
+  assert.equal(c.direction, Direction.DOWN);
+  await sleep(80);
+  assert.equal(c.direction, Direction.FULL_DOWN);
+  assert.equal(c.calls.at(-1), `start 3 ${Direction.FULL_DOWN}`);
+  arb.clearAll();
+  arb.apply();
+  assert.deepEqual(c.open, [0, 0, 0, 0]);
+});
+
 test('arbiter with no client sends nothing and keeps no state', () => {
   let client: FakeClient | null = null;
   const arb = new ManualArbiter(() => client);
@@ -172,7 +228,6 @@ test('arbiter with no client sends nothing and keeps no state', () => {
   assert.deepEqual(client.open, [1, 0, 0, 0]);
 });
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 test('a pad held on a DOWN module jogs until the stick is let go', async (t) => {
   const client = new DownClient(createDownSimulator());

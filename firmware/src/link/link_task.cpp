@@ -101,7 +101,7 @@ static void execute(const Command &c, uint32_t now)
                 touchDown |= c.a;
             touchFull = touchFull || c.b == direction::FULL_UP || c.b == direction::FULL_DOWN;
             arbiter->set(ManualArbiter::SOURCE_TOUCH, touchUp, touchDown, touchFull);
-            arbiter->apply();
+            arbiter->apply(now);
         }
         bridgePostResult(token, ok);
         break;
@@ -112,7 +112,7 @@ static void execute(const Command &c, uint32_t now)
         if (!touchUp && !touchDown)
             touchFull = false;
         arbiter->set(ManualArbiter::SOURCE_TOUCH, touchUp, touchDown, touchFull);
-        arbiter->apply();
+        arbiter->apply(now);
         bridgePostResult(token, true);
         break;
     case Cmd::ReleaseAll:
@@ -120,7 +120,7 @@ static void execute(const Command &c, uint32_t now)
         touchUp = touchDown = 0;
         touchFull = false;
         arbiter->clear(ManualArbiter::SOURCE_TOUCH);
-        arbiter->apply();
+        arbiter->apply(now);
         bridgePostResult(token, true);
         break;
     case Cmd::GamepadPair:
@@ -327,7 +327,7 @@ void linkStep(uint32_t now)
         // Drive lock: the arbiter drops every open valve the moment the manifold says the car is
         // moving, whoever (touch or gamepad) asked for it.
         arbiter->setLocked(movingLockout());
-        arbiter->apply();
+        arbiter->apply(now);
 
         session->tick(now);
         wizardTick(now);

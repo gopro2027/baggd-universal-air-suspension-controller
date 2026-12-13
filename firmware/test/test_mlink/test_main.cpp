@@ -625,6 +625,48 @@ static void test_arbiter_merges_sources_and_conflicts()
     TEST_ASSERT_EQUAL_UINT8(0, h.sim.direction());
 }
 
+static void test_arbiter_hold_turns_full()
+{
+    Harness h;
+    TEST_ASSERT_TRUE(h.connectAndSync());
+    ManualArbiter arb(h.session);
+    const uint32_t HOLD = ManualArbiter::HOLD_FULL_MS;
+    uint32_t t = 1000;
+
+    // Tap: released before the hold time, stays UP.
+    arb.set(0, 1 << LF, 0);
+    arb.apply(t);
+    TEST_ASSERT_EQUAL_UINT8(direction::UP, h.session.state().direction);
+    arb.apply(t + HOLD - 1);
+    TEST_ASSERT_EQUAL_UINT8(direction::UP, h.session.state().direction);
+    arb.clear(0);
+    arb.apply(t + HOLD - 1);
+    TEST_ASSERT_EQUAL_UINT8(0, h.session.state().springs);
+
+    // Hold: FULL_UP once held long enough, and on the wire too.
+    t += 1000;
+    arb.set(0, 1 << LF, 0);
+    arb.apply(t);
+    TEST_ASSERT_EQUAL_UINT8(direction::UP, h.session.state().direction);
+    arb.apply(t + HOLD);
+    h.run(30);
+    TEST_ASSERT_EQUAL_UINT8(direction::FULL_UP, h.session.state().direction);
+    TEST_ASSERT_EQUAL_UINT8(direction::FULL_UP, h.sim.direction());
+    TEST_ASSERT_EQUAL_UINT8(1, h.sim.springs()[LF]);
+
+    // Flip to lowering: the hold starts again.
+    t += 1000;
+    arb.clearAll();
+    arb.set(0, 0, 1 << RR);
+    arb.apply(t);
+    TEST_ASSERT_EQUAL_UINT8(direction::DOWN, h.session.state().direction);
+    arb.apply(t + HOLD);
+    TEST_ASSERT_EQUAL_UINT8(direction::FULL_DOWN, h.session.state().direction);
+    arb.clearAll();
+    arb.apply(t + HOLD);
+    TEST_ASSERT_EQUAL_UINT8(0, h.session.state().springs);
+}
+
 int main(int, char **)
 {
     UNITY_BEGIN();
@@ -649,5 +691,6 @@ int main(int, char **)
     RUN_TEST(test_gamepad_b_single_stick_and_arming);
     RUN_TEST(test_gamepad_presets_edge_triggered);
     RUN_TEST(test_arbiter_merges_sources_and_conflicts);
+    RUN_TEST(test_arbiter_hold_turns_full);
     return UNITY_END();
 }

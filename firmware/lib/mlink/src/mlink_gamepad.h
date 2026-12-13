@@ -69,6 +69,9 @@ public:
     static constexpr int MAX_SOURCES = 8;
     static constexpr int SOURCE_TOUCH = 0; // gamepad slot n uses SOURCE_GAMEPAD0 + n
     static constexpr int SOURCE_GAMEPAD0 = 1;
+    /** A 3P manifold only gives a short bump of air for UP/DOWN. A set held this long switches to
+     *  FULL_UP/FULL_DOWN so the valves stay open while the button is held. */
+    static constexpr uint32_t HOLD_FULL_MS = 150;
 
     explicit ManualArbiter(ManualTarget &session) : s_(session) {}
 
@@ -81,8 +84,11 @@ public:
     bool locked() const { return locked_; }
     /** True if a request in `up` direction would currently be refused (other direction active). */
     bool conflicts(bool up) const;
-    /** Push the merged request to the session (only the difference is sent). */
-    void apply();
+    /** Push the merged request to the session (only the difference is sent). Call it every loop
+     *  with the time: a held set turns FULL_* after HOLD_FULL_MS. */
+    void apply(uint32_t nowMs);
+    /** Same, at the time of the last apply(nowMs). */
+    void apply() { apply(now_); }
 
     uint8_t requestedUp(int source) const { return valid(source) ? up_[source] : 0; }
     uint8_t requestedDown(int source) const { return valid(source) ? down_[source] : 0; }
@@ -95,6 +101,10 @@ private:
     uint8_t down_[MAX_SOURCES] = {};
     bool full_[MAX_SOURCES] = {};
     bool locked_ = false;
+    uint32_t now_ = 0;
+    bool holding_ = false; // a set is open; holdUp_/holdStart_ say which way and since when
+    bool holdUp_ = false;
+    uint32_t holdStart_ = 0;
 };
 
 } // namespace mlink
