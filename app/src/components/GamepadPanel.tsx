@@ -11,7 +11,7 @@ const names = (mask: number) => CORNERS.filter((c) => mask & (1 << c.id)).map((c
 const PAIR_HINT = Platform.select({
   ios: 'Pair a controller in Settings → Bluetooth (hold its pairing button). It shows up here.',
   android: 'Pair a controller in Settings → Connected devices (hold its pairing button). It shows up here.',
-  default: 'Connect a controller to this computer and press one of its buttons. It shows up here.',
+  default: 'Connect a controller to this phone or computer and press one of its buttons. It shows up here.',
 });
 
 export function GamepadPanel({ manual, isDown }: { manual: ManualControl; isDown: boolean }) {
