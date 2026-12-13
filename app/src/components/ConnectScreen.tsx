@@ -126,10 +126,9 @@ function IosBrowserNote() {
     <View style={styles.iosNote}>
       <T style={styles.iosTitle}>On iPhone or iPad?</T>
       <Muted style={s.small}>
-        Install a Web Bluetooth–capable browser such as{' '}
-        {link('Bluefy', 'https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055')} or{' '}
-        {link('WebBLE', 'https://apps.apple.com/app/webble/id1193531073')}, then open this page inside that app to
-        connect to your manifold.
+        Install the{' '}
+        {link('Bluefy', 'https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055')} browser, which supports
+        Web Bluetooth, then open this page inside it to connect to your manifold.
       </Muted>
     </View>
   );
