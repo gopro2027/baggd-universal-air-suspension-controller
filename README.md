@@ -22,6 +22,8 @@ Open-source controllers for air suspension manifolds over Bluetooth Low Energy. 
 | [`app/`](app) | The baggd app for iOS, Android and the web (Expo / React Native). The web build is deployed to GitHub Pages at [app.baggd.co](https://app.baggd.co). |
 | [`packages/baggd-ble/`](packages/baggd-ble) | Dependency-free TypeScript BLE client (3P and DOWN) for Web Bluetooth and React Native. |
 
+See [`SUPPORTED_MODULES.md`](SUPPORTED_MODULES.md) for the air-suspension systems this app works with, including the brands that resell the DOWN controller (Airtekk, Maxload/AirP1, LabAir).
+
 ### Dances, phone presets and the tab layout (DOWN and 3P/3H)
 
 Ported from the AirPlayground app by [@accord](https://instagram.com/accord):
