@@ -1,4 +1,4 @@
-import { Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
+import { Linking, Platform, Pressable, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import { BRAND_NAMES } from 'baggd-ble';
 import type { FoundManifold } from 'baggd-ble';
 import type { Suspension } from '../hooks/useSuspension';
@@ -32,7 +32,9 @@ export function ConnectScreen({ sus }: { sus: Suspension }) {
               <Btn small variant="ghost" style={styles.retry} onPress={() => void sus.refreshSupport()}>
                 Check again
               </Btn>
-            ) : null}
+            ) : (
+              <IosBrowserNote />
+            )}
           </Notice>
         ) : null}
 
@@ -113,6 +115,26 @@ export function ConnectScreen({ sus }: { sus: Suspension }) {
   );
 }
 
+/** Web only: Safari on iOS has no Web Bluetooth, but a few third-party iOS browsers do. */
+function IosBrowserNote() {
+  const link = (label: string, url: string) => (
+    <T role="link" style={styles.iosLink} onPress={() => void Linking.openURL(url)}>
+      {label}
+    </T>
+  );
+  return (
+    <View style={styles.iosNote}>
+      <T style={styles.iosTitle}>On iPhone or iPad?</T>
+      <Muted style={s.small}>
+        Install a Web Bluetooth–capable browser such as{' '}
+        {link('Bluefy', 'https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055')} or{' '}
+        {link('WebBLE', 'https://apps.apple.com/app/webble/id1193531073')}, then open this page inside that app to
+        connect to your manifold.
+      </Muted>
+    </View>
+  );
+}
+
 function DeviceList({
   found,
   scanning,
@@ -172,6 +194,17 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, lineHeight: 28, fontWeight: '700', marginBottom: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 20 },
   retry: { alignSelf: 'flex-start', marginTop: 8 },
+  iosNote: {
+    marginTop: 10,
+    padding: 12,
+    gap: 4,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.panel2,
+  },
+  iosTitle: { fontSize: 13, fontWeight: '600' },
+  iosLink: { color: colors.accent, fontWeight: '600', fontSize: 12, lineHeight: 16 },
   simRow: { marginTop: 16, marginBottom: 20, gap: 8 },
   simLabel: { fontSize: 14 },
   simButtons: { flexDirection: 'row', gap: 10 },
