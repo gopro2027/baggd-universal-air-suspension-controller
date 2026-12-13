@@ -133,6 +133,12 @@ export class DownSession {
   private presetSent = false;
   private queue: Array<{ due: number; frame: Uint8Array }> = [];
   private save: PendingSave | null = null;
+  /**
+   * Corners jogged by manualMixed(): some up and some down at the same time, as the official app
+   * does with its separate corner buttons. Kept apart from state.springs so manual() is unchanged.
+   */
+  private mixedUp = 0;
+  private mixedDown = 0;
 
   /** `writer` gets exactly one whole frame per call. */
   constructor(writer: (frame: Uint8Array) => void, onRx?: (frame: Uint8Array) => void) {
@@ -163,6 +169,8 @@ export class DownSession {
   }
 
   end(): void {
+    this.mixedUp = 0;
+    this.mixedDown = 0;
     const save = this.save;
     this.state = initialState();
     this.parser.reset();
@@ -200,6 +208,7 @@ export class DownSession {
     }
 
     if (this.state.springs && now - this.lastJog >= JOG_REPEAT_MS && this.txIdle()) this.sendJogs();
+    else if ((this.mixedUp | this.mixedDown) && now - this.lastJog >= JOG_REPEAT_MS && this.txIdle()) this.sendMixedJogs();
 
     if (this.save && now >= this.save.deadline) {
       const done = this.save.done;
@@ -220,6 +229,7 @@ export class DownSession {
   manual(mask: number, direction: number): boolean {
     const s = this.state;
     if (s.phase !== 'running' || mask === 0 || direction === Direction.NONE) return false;
+    if (this.mixedUp | this.mixedDown) return false;
     const cur = s.direction;
     if (!(cur === Direction.NONE || cur === direction || isUp(cur) === isUp(direction))) return false;
     const before = s.springs;
@@ -235,12 +245,38 @@ export class DownSession {
     if (s.phase === 'idle') return;
     s.springs &= ~mask & CORNER_MASK_ALL;
     if (s.springs === 0) s.direction = Direction.NONE;
+    this.mixedUp &= ~mask & CORNER_MASK_ALL;
+    this.mixedDown &= ~mask & CORNER_MASK_ALL;
     // Nothing goes on the wire: the module stops when the repeats stop.
     this.changed();
   }
 
   releaseAll(): void {
     this.manualRelease(CORNER_MASK_ALL);
+  }
+
+  /**
+   * Jog `upMask` corners up and `downMask` corners down together until changed or released,
+   * using only the same jog frames manual() sends. Replaces the previous mixed set; (0, 0)
+   * releases it. False if not running, the masks overlap, or a manual() hold is active.
+   */
+  manualMixed(upMask: number, downMask: number): boolean {
+    const s = this.state;
+    const up = upMask & CORNER_MASK_ALL;
+    const down = downMask & CORNER_MASK_ALL;
+    if (s.phase !== 'running' || (up & down) !== 0) return false;
+    if (s.springs) return false;
+    const changed = up !== this.mixedUp || down !== this.mixedDown;
+    this.mixedUp = up;
+    this.mixedDown = down;
+    if (changed && (up | down)) this.sendMixedJogs(); // react at once; tick() keeps repeating
+    if (changed) this.changed();
+    return true;
+  }
+
+  /** Corners held by manualMixed(), as bit masks. */
+  get mixed(): { up: number; down: number } {
+    return { up: this.mixedUp, down: this.mixedDown };
   }
 
   /** Apply gear preset 0-4. False without telemetry, for an unreported gear or within 3 s. */
@@ -346,6 +382,26 @@ export class DownSession {
     else {
       if (m & (1 << LR)) this.send(buildJog(Target.LR, up));
       if (m & (1 << RR)) this.send(buildJog(Target.RR, up));
+    }
+  }
+
+  private sendMixedJogs() {
+    this.lastJog = this.now;
+    for (const [mask, up] of [
+      [this.mixedUp, true],
+      [this.mixedDown, false],
+    ] as const) {
+      if (!mask) continue;
+      if ((mask & CORNER_MASK_FRONT) === CORNER_MASK_FRONT) this.send(buildJog(Target.FRONT, up));
+      else {
+        if (mask & (1 << LF)) this.send(buildJog(Target.LF, up));
+        if (mask & (1 << RF)) this.send(buildJog(Target.RF, up));
+      }
+      if ((mask & CORNER_MASK_REAR) === CORNER_MASK_REAR) this.send(buildJog(Target.REAR, up));
+      else {
+        if (mask & (1 << LR)) this.send(buildJog(Target.LR, up));
+        if (mask & (1 << RR)) this.send(buildJog(Target.RR, up));
+      }
     }
   }
 
