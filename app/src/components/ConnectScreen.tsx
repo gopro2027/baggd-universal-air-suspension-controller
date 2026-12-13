@@ -100,9 +100,11 @@ export function ConnectScreen({ sus }: { sus: Suspension }) {
 
         <View style={styles.footer}>
           <Muted style={s.small}>
-            Works with Air Lift Performance 3P / 3H manifolds and manifolds built on the DOWN BLE module (sold under
-            the Airtekk name, among others). baggd is unofficial and not affiliated with or endorsed by Air Lift
-            Company, Airtekk or the module&apos;s maker; their names are used only to say what baggd works with.
+            Works with Air Lift Performance 3P / 3H manifolds and manifolds built on the DOWN BLE module. The DOWN
+            module is resold under several brands that share one protocol: Airtekk, Maxload AIRRIDE (AirP1), and The
+            Lab Built Air (LabAir). baggd is unofficial and not affiliated with or endorsed by Air Lift Company,
+            Airtekk, Maxload, The Lab Built Air or the module&apos;s maker; their names are used only to say what
+            baggd works with.
           </Muted>
           <Muted style={s.small}>
             Tested so far: on a bench 3P manifold, the baggd firmware connects, is accepted in pairing mode and drives
