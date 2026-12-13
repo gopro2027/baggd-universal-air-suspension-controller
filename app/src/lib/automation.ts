@@ -1,7 +1,10 @@
 // Dances, phone presets and the move recorder, ported from the AirPlayground web app (@accord).
 //
-// Everything here drives the car through one Driver, which the app backs with DownClient.moveMixed():
-// the same jog frames the touch buttons send, several corners at once. Nothing here builds frames,
+// Everything here drives the car through one Driver, which the app backs with moveMixed() on the
+// DownClient (the same jog frames the touch buttons send) or the 3P ManifoldClient (the same manual
+// valve frames, held at full speed). A 3P opens corners in one direction at a time, so when the
+// driver can't mix, dance steps that raise and lower at once run as two halves (down, then up) and
+// presets pulse corners going the same way together. Nothing here builds frames,
 // writes the module's preset slots or changes its settings. The module's own safeguards stay in
 // charge; these are extra limits on top:
 // - nothing starts without a max corner PSI from the user (there is no default);
@@ -57,6 +60,8 @@ export interface Reading {
 export interface Driver {
   reading(): Reading | null;
   move(up: number, down: number): Promise<boolean>;
+  /** False when up and down can't be open at the same time (3P/3H). */
+  canMix(): boolean;
 }
 
 /** Synchronous key/value storage (the hook loads it from AsyncStorage first). */
@@ -159,6 +164,35 @@ export const DANCES: Dance[] = [
     ],
   },
 ];
+
+/** True if a step raises some corners while lowering others. */
+const mixes = (s: Step) => s.moves.some((mv) => mv.dir === 'up') && s.moves.some((mv) => mv.dir === 'down');
+
+/** For drivers that can't mix: each step that raises and lowers at once becomes two, down then up. */
+export function splitMixed(dance: Dance): Dance {
+  if (!dance.steps.some(mixes)) return dance;
+  return {
+    ...dance,
+    steps: dance.steps.flatMap((s) =>
+      mixes(s)
+        ? [
+            { moves: s.moves.filter((mv) => mv.dir === 'down'), hold: s.hold },
+            { moves: s.moves.filter((mv) => mv.dir === 'up'), hold: s.hold },
+          ]
+        : [s],
+    ),
+  };
+}
+
+/** The dance's description, with a note when it will run split on this driver. */
+export function danceDetail(dance: Dance, canMix: boolean): string {
+  return !canMix && dance.steps.some(mixes) ? `${dance.detail} On 3P/3H each side moves in turn.` : dance.detail;
+}
+
+/** For drivers that can't mix: keep only corners going the same way as the first (largest error). */
+function sameWay<T extends { err: number }>(picks: T[], canMix: boolean): T[] {
+  return canMix || !picks.length ? picks : picks.filter((p) => p.err > 0 === picks[0].err > 0);
+}
 
 const FLIP = { tolerance: 6, overshoot: 10, settle: 0.6, dwell: 0.8, timeout: 150 };
 const LEVEL = { p: 0.006, d: 0.02, stepMax: 0.15 };
@@ -404,7 +438,7 @@ export class DanceRunner {
       const floor = Math.max(L.frontMin || 0, L.rearMin || 0);
       if (floor && lo < floor + FLIP.overshoot) return this.note(`The Flip-Flop low target must be at least ${FLIP.overshoot} above your axle minimums.`);
     }
-    this.running = dance;
+    this.running = a.driver.canMix() ? dance : splitMixed(dance);
     a.busy = dance.name;
     this.cycle = 1;
     this.stepIndex = 0;
@@ -575,7 +609,7 @@ export class DanceRunner {
         f.until = t + FLIP.dwell;
         return;
       }
-      const picks = pending.sort((x, y) => Math.abs(y.err) - Math.abs(x.err)).slice(0, 2);
+      const picks = sameWay(pending.sort((x, y) => Math.abs(y.err) - Math.abs(x.err)), this.a.driver.canMix()).slice(0, 2);
       const moves: Move[] = [];
       const durations: number[] = [];
       for (const p of picks) {
@@ -860,7 +894,7 @@ export class PresetRunner {
       return;
     }
     this.dwellConfirmed = false;
-    const picks = pending.sort((x, y) => Math.abs(y.err) - Math.abs(x.err)).slice(0, 2);
+    const picks = sameWay(pending.sort((x, y) => Math.abs(y.err) - Math.abs(x.err)), this.a.driver.canMix()).slice(0, 2);
     const moves: Move[] = [];
     const durations: number[] = [];
     const parts: string[] = [];

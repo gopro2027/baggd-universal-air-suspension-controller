@@ -1,8 +1,8 @@
 // AirPlayground layout (@accord): the connected app as five tabs with a bottom tab bar. Every panel
 // from the classic dashboard is still here:
 //   Car        ride controls, the car's own presets (gears), tank
-//   Dance      dances, limits and the recorder (new, DOWN only)
-//   Presets    phone presets (new, DOWN only)
+//   Dance      dances, limits and the recorder (new; DOWN and 3P/3H)
+//   Presets    phone presets (new; DOWN and 3P/3H)
 //   Controller game controllers
 //   Settings   look, DOWN module settings, status, device, log
 // The classic one-page dashboard stays available under Settings → Layout.
@@ -69,17 +69,10 @@ export function TabbedDashboard({
   const applying = auto?.presets.running ?? null;
   const recording = !!auto?.recorder.recording;
 
-  const downOnly = (what: string) => (
+  const loading = (
     <Card>
       <Row last>
-        <RowText
-          title={`${what} need a DOWN module`}
-          desc={
-            isDown
-              ? 'Loading…'
-              : 'They are built on the DOWN module’s corner moves. 3P/3H support can come later once it has been tested on hardware.'
-          }
-        />
+        <RowText title="Loading…" desc="Reading your saved limits and presets." />
       </Row>
     </Card>
   );
@@ -101,9 +94,9 @@ export function TabbedDashboard({
       </>
     );
   } else if (tab === 'dance') {
-    body = isDown && auto ? <DancePanel auto={auto} recordHint={() => setTab('car')} /> : downOnly('Dances');
+    body = auto ? <DancePanel auto={auto} recordHint={() => setTab('car')} /> : loading;
   } else if (tab === 'presets') {
-    body = isDown && auto ? <PhonePresetsPanel auto={auto} /> : downOnly('Phone presets');
+    body = auto ? <PhonePresetsPanel auto={auto} /> : loading;
   } else if (tab === 'controller') {
     body = <GamepadPanel manual={manual} isDown={isDown} />;
   } else {

@@ -1,8 +1,8 @@
 // Dance tab, from the AirPlayground app (@accord): safety limits, built-in dances, repeat, the
-// recorder and recorded dances. DOWN modules only; the runners live in lib/automation.ts.
+// recorder and recorded dances, for DOWN and 3P/3H; the runners live in lib/automation.ts.
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { DANCES, Recorder } from '../lib/automation';
+import { DANCES, Recorder, danceDetail } from '../lib/automation';
 import type { Automation, Dance, LimitValues } from '../lib/automation';
 import { confirm } from '../lib/confirm';
 import { colors } from '../theme';
@@ -50,7 +50,7 @@ export function DancePanel({ auto, recordHint }: { auto: Automation; recordHint:
           onPress={() => (running ? d.stop('stopped') : d.start(x))}
         />
         <Pressable style={styles.grow} onPress={() => toggleExpand(x.id)} aria-label={`${x.name} details`}>
-          <RowText title={x.name} desc={x.detail} lines={open ? undefined : 1} />
+          <RowText title={x.name} desc={danceDetail(x, auto.driver.canMix())} lines={open ? undefined : 1} />
         </Pressable>
         {deletable ? (
           <SmallBtn

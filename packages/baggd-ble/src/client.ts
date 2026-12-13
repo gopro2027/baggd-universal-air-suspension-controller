@@ -223,6 +223,35 @@ export class ManifoldClient implements SuspensionClient {
     await this.sendManual();
   }
 
+  /**
+   * Hold `upMask` corners open upward or `downMask` corners open downward (bit masks, LF RF LR RR =
+   * bits 0-3) until called again. Replaces the whole open set; (0, 0) closes everything. Uses
+   * FULL_UP / FULL_DOWN so the valves stay open for the whole move. A 3P has one direction at a
+   * time, so asking for both returns false and changes nothing. Used by dances and phone presets;
+   * the touch buttons and game controllers keep going through ManualArbiter.
+   */
+  async moveMixed(upMask: number, downMask: number): Promise<boolean> {
+    const up = upMask & 0xf;
+    const down = downMask & 0xf;
+    if (up && down) return false;
+    if (!(up | down)) {
+      await this.stopManual();
+      return true;
+    }
+    const mask = up || down;
+    this.springs = [mask & 1, (mask >> 1) & 1, (mask >> 2) & 1, (mask >> 3) & 1];
+    this.direction = up ? Direction.FULL_UP : Direction.FULL_DOWN;
+    const enteringManual = this.ui.controlMode !== ControlMode.VALVES;
+    this.ui.controlMode = ControlMode.VALVES;
+    this.ui.modeParam = 1;
+    if (enteringManual) {
+      this.bumpSequence();
+      await this.sendStatus();
+    }
+    await this.sendManual();
+    return true;
+  }
+
   /** forceOn: 0 = automatic, 1/2 as used by the compressor settings screen. */
   setCompressor(disabled: number, forceOn: number): Promise<void> {
     this.ui.compressorDisabled = disabled;

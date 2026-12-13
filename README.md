@@ -22,13 +22,13 @@ Open-source controllers for air suspension manifolds over Bluetooth Low Energy. 
 | [`app/`](app) | The baggd app for iOS, Android and the web (Expo / React Native). The web build is deployed to GitHub Pages at [app.baggd.co](https://app.baggd.co). |
 | [`packages/baggd-ble/`](packages/baggd-ble) | Dependency-free TypeScript BLE client (3P and DOWN) for Web Bluetooth and React Native. |
 
-### Dances, phone presets and the tab layout (DOWN)
+### Dances, phone presets and the tab layout (DOWN and 3P/3H)
 
 Ported from the AirPlayground app by [@accord](https://instagram.com/accord):
 
 - **Dance tab:** Wave, Sway, Nod, Twist, Flip-Flop, Maybach, Hop and Maybach Classic, plus a recorder that replays your own moves. Repeat count, move length and pause are adjustable.
 - **Presets tab:** extra presets kept on the phone, next to the module's own gears (which are unchanged). Applying one pulses the two corners furthest from target until every corner is within the chosen accuracy.
-- **Safety:** nothing runs until you enter a max corner PSI (there is no default). Runs stop on that max, an optional min tank, optional axle minimums, stale data, a dropped link or leaving the app. No single move stays open over 4 s, and touch buttons and controllers are paused while a run is going. Moves use the same jog frames as the touch buttons (`DownClient.moveMixed`). Nothing writes the module's preset slots, settings or PIN.
+- **Safety:** nothing runs until you enter a max corner PSI (there is no default). Runs stop on that max, an optional min tank, optional axle minimums, stale data, a dropped link or leaving the app. No single move stays open over 4 s, and touch buttons and controllers are paused while a run is going. Moves go through `moveMixed()`: on DOWN the same jog frames as the touch buttons, on 3P/3H the same manual valve frames held at full speed. A 3P/3H opens corners one direction at a time, so dance steps that raise one side while lowering the other (Sway, Nod) run as two halves, down then up, and presets move corners going the same way together. Nothing writes the preset slots, settings or PIN. 3P/3H runs have only been tested against the simulator so far.
 - **Layout:** five tabs (Car, Dance, Presets, Controller, Settings) with an accent colour picker. Every existing panel is still there, and the classic one-page dashboard is under Settings → Layout.
 
 The logic is in `app/src/lib/automation.ts` (no React imports). The UI is in `app/src/components/{TabbedDashboard,DancePanel,PhonePresetsPanel,ap}.tsx`.

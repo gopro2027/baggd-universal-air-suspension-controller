@@ -201,3 +201,29 @@ test('client: connect, take control, sync, manual control, save preset', async (
 
   await client.stop();
 });
+
+test('client: moveMixed holds one direction at full speed, refuses mixed, (0, 0) closes', async () => {
+  const ecu = new FakeEcu();
+  const client = new ManifoldClient(ecu, { clientId: 'abcdef01', tickMs: 50 });
+  assert.equal(await client.start(), true);
+  await sleep(1500);
+  assert.equal(client.state.haveControl, true);
+  const lastManual = () => Array.from(ecu.received.filter((f) => f.pgn === PGN.MANUAL_CONTROL).at(-1)!.data);
+
+  assert.equal(await client.moveMixed(0b0011, 0), true); // LF + RF up
+  assert.deepEqual(lastManual(), [0b0101, Direction.FULL_UP]);
+  const status = ecu.received.filter((f) => f.pgn === PGN.CONTROLLER_STATUS).at(-1)!;
+  assert.equal(status.data[1], ControlMode.VALVES);
+  assert.equal(status.data[2], 1);
+
+  // The new set replaces the old one, it doesn't add to it.
+  assert.equal(await client.moveMixed(0, 0b1100), true); // LR + RR down
+  assert.deepEqual(lastManual(), [0b0101_0000, Direction.FULL_DOWN]);
+
+  assert.equal(await client.moveMixed(0b0001, 0b0010), false);
+  assert.deepEqual(lastManual(), [0b0101_0000, Direction.FULL_DOWN], 'a refused move changes nothing');
+
+  assert.equal(await client.moveMixed(0, 0), true);
+  assert.deepEqual(lastManual(), [0, 0]);
+  await client.stop();
+});

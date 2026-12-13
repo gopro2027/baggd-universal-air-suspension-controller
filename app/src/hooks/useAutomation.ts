@@ -1,14 +1,15 @@
-// Dances, phone presets and the recorder (lib/automation.ts), wired to the connected DOWN module.
-// Moves go through DownClient.moveMixed(), the same jog frames as the touch buttons. While a run is
-// going, touch buttons and pads are blocked; leaving the app, losing live data or disconnecting
-// stops it.
+// Dances, phone presets and the recorder (lib/automation.ts), wired to the connected DOWN module or
+// 3P/3H manifold. Moves go through the client's moveMixed(): DOWN sends the same jog frames as the
+// touch buttons, 3P the same manual valve frames held at full speed (one direction at a time). While
+// a run is going, touch buttons and pads are blocked; leaving the app, losing live data or
+// disconnecting stops it.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, Platform } from 'react-native';
 import { Automation } from '../lib/automation';
 import type { Reading } from '../lib/automation';
 import { prefs, prefsReady } from '../lib/prefs';
 import type { ManualControl } from './useManualControl';
-import { downClient } from './useSuspension';
+import { motionClient } from './useSuspension';
 import type { Suspension } from './useSuspension';
 
 const TICK_MS = 20;
@@ -35,7 +36,7 @@ export function useAutomation(sus: Suspension, manual: ManualControl) {
     return new Automation(
       {
         reading(): Reading | null {
-          const c = downClient(susRef.current);
+          const c = motionClient(susRef.current);
           const s = c?.state;
           if (!s || !s.connected || !s.haveControl || !s.pressure) return null;
           const p = s.pressure;
@@ -46,8 +47,11 @@ export function useAutomation(sus: Suspension, manual: ManualControl) {
           };
         },
         move(up: number, down: number) {
-          const c = downClient(susRef.current);
+          const c = motionClient(susRef.current);
           return c ? c.moveMixed(up, down) : Promise.resolve(false);
+        },
+        canMix() {
+          return motionClient(susRef.current)?.brand === 'down';
         },
       },
       prefs,

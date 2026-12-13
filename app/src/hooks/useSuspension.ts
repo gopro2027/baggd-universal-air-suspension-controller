@@ -339,3 +339,9 @@ export function downClient(s: Suspension): DownClient | null {
   const c = s.client.current;
   return c instanceof DownClient ? c : null;
 }
+
+/** The connected client when it can run dances and phone presets (DOWN or 3P/3H), else null. */
+export function motionClient(s: Suspension): DownClient | ManifoldClient | null {
+  const c = s.client.current;
+  return c instanceof DownClient || c instanceof ManifoldClient ? c : null;
+}

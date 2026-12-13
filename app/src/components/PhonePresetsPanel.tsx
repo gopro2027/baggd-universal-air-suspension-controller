@@ -101,6 +101,7 @@ export function PhonePresetsPanel({ auto }: { auto: Automation }) {
           )}
         </Card>
         {!auto.limits.maxCorner ? <Foot tone="warn">Set your max corner PSI on the Dance tab to apply presets.</Foot> : null}
+        {!auto.driver.canMix() ? <Foot>Phone presets aim for pressure (PSI), even when the manifold is in height mode.</Foot> : null}
       </Section>
 
       <Section title={editing ? 'Edit preset' : 'New preset'}>
