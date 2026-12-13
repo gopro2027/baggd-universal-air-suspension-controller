@@ -15,7 +15,7 @@ family seen in the wild: DN-PC1148, DN-PC3178, DN-VP.
 | Airtekk (Airtekk Engineering) | Airtekk, Airtekk S2+ | Tested on a real car (Stage 2+) |
 | Maxload AIRRIDE | AirP1, Maxload P1 | Protocol match, not yet hardware-tested |
 | The Lab Built Air | LabAir | Protocol match, not yet hardware-tested |
-| ONAIR | ONAIR Remote | Same "CarBle" app base as Airtekk's Android app (com.shadow.carble) — same DOWN family; not yet hardware-tested |
+| ONAIR | ONAIR Remote | Supported — same "CarBle" app base as Airtekk's Android app (com.shadow.carble), same DOWN protocol |
 | DOWN (OEM / unbranded) | DOWN | Base app the others are built on |
 
 All of these use the same app shell with identical control (four struts up /

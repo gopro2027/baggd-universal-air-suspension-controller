@@ -74,7 +74,7 @@ export function ConnectScreen({ sus }: { sus: Suspension }) {
               3P / 3H
             </Btn>
             <Btn small disabled={busy} onPress={() => void sus.connectSimulator('down')}>
-              DOWN / Airtekk / Maxload / LabAir
+              DOWN / Airtekk / Maxload / LabAir / ONAIR
             </Btn>
           </View>
         </View>
