@@ -12,7 +12,7 @@ export const ble: BleApi = {
       ok: false,
       reason: 'unsupported',
       message:
-        'This browser doesn’t support Web Bluetooth. Use Chrome or Edge on desktop or Android (served from localhost or HTTPS), or the baggd app on iOS and Android.',
+        'This browser doesn’t support Web Bluetooth. Use Chrome or Edge on desktop or Android, or the Bluefy browser on iPhone and iPad.',
     };
   },
   choose: (onLost) => connectWebBluetooth(onLost),
